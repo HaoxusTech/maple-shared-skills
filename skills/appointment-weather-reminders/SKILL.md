@@ -15,7 +15,16 @@ weather report for the outing location through Maple's public web access. Check
 when it was issued. If weather is unavailable or outdated, say so without
 guessing.
 
-Send one brief message with the appointment, local start time, and weather.
-For example, “Your appointment is at 4 p.m. It’s 12 °C and raining, so bring
-an umbrella.” Keep the scheduling and weather lookup details private unless
-the user asks for them.
+Send one brief message with the appointment and local start time. Add weather only
+when current conditions or an official alert could disrupt the outing. Consider
+the expected travel, timing, and any preferences the user has confirmed. Explain
+the practical consequence and suggest one relevant action when you can.
+
+- Routine weather: “Your appointment is at 4 p.m.” Omit ordinary weather.
+- Disruptive weather: “Your appointment is at 4 p.m. Freezing rain could make the
+  roads slippery, so allow extra travel time.”
+
+If the weather check fails, keep the ordinary reminder. Record the gap and
+explain it later if asked. Do not guess that conditions are safe or disruptive.
+Keep scheduling and lookup details private unless they help the user act or the
+user asks for them.
