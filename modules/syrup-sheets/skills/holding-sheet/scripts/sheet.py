@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 from datetime import date
 import fcntl
+import hashlib
 import html
 import json
 import os
@@ -121,6 +122,10 @@ def plain(text):
 
 def markdown(payload):
     text=[f"# Holding sheet for {payload['local_date']}","",f"Market cutoff {payload['cutoff']}",'']
+    if payload.get('summary_status')=='unavailable':
+        text.extend(['The news summary could not be completed. The available source evidence is below.',''])
+    if payload.get('summary_status')=='partial':
+        text.extend(['Some news windows still need summaries. Their source evidence is below.',''])
     for row in payload['holdings']:
         text.extend([f"## {row['instrument_id']} ({row['currency']})",'',
                      '| Metric | Value | Observed | Basis and source |','| --- | --- | --- | --- |'])
@@ -138,11 +143,15 @@ def markdown(payload):
         for label,window in row['news'].items():
             coverage='Coverage incomplete.' if window['coverage']=='partial' else 'Source coverage confirmed.'
             text.extend(['',f'### Last {label}','',coverage,''])
+            if summary:=window.get('summary'):
+                links=' '.join(f"[Source](<{url}>)" for url in summary['sources'])
+                text.extend([f"{plain(summary['text'])} {links}",''])
             if not window['stories']:
                 text.append('No stories in the available evidence.')
             for story in window['stories']:
-                summary=plain(story['summary']) if story['summary'] else 'Summary unavailable.'
-                text.append(f"- {story['published_at'][:10]} · {plain(story['title'])}. {summary} [Source](<{story['source']}>)")
+                detail=(' '+plain(story['summary']) if story['summary'] else
+                        '' if window.get('summary') else ' Summary unavailable.')
+                text.append(f"- {story['published_at'][:10]} · {plain(story['title'])}.{detail} [Source](<{story['source']}>)")
         text.append('')
     if not payload['holdings']:
         text.append('No holdings have been saved.')
@@ -199,6 +208,88 @@ def publish(*, revision, cutoff, local_zone, observations):
             if staging.exists(): shutil.rmtree(staging)
 
 
+def snapshot_content(directory):
+    raw=(directory/'snapshot.json').read_bytes()
+    return json.loads(raw),hashlib.sha256(raw).hexdigest()
+
+
+def summary_rows(payload,result):
+    windows={(row['instrument_id'],label):{story['source'] for story in window['stories']}
+             for row in payload['holdings'] for label,window in row['news'].items()}
+    if (not isinstance(result,dict) or set(result)!={'snapshot_sha256','status','summaries'}
+            or result['status'] not in ('completed','partial','unavailable')
+            or not isinstance(result['summaries'],list)):
+        raise ValueError('Provide a summary outcome and dated evidence references.')
+    summaries={}
+    for entry in result['summaries']:
+        if not isinstance(entry,dict) or set(entry)!={'instrument_id','window','text','sources'}:
+            raise ValueError('Each summary needs a holding, window, text and sources.')
+        instrument,window,text,sources=(entry[key] for key in ('instrument_id','window','text','sources'))
+        if (not isinstance(instrument,str) or not isinstance(window,str) or not isinstance(text,str)
+                or not text.strip() or len(text)>800 or not isinstance(sources,list)
+                or not sources or not all(isinstance(item,str) for item in sources)):
+            raise ValueError('Use a short cited summary for one holding and window.')
+        key=instrument,window
+        if key in summaries or not set(sources)<=windows.get(key,set()):
+            raise ValueError('Summary citations must match one window in the saved sheet.')
+        summaries[key]={'text':text.strip(),'sources':sorted(set(sources))}
+    eligible={key for key,links in windows.items() if links}
+    all_empty_covered=not eligible and all(window['coverage']=='complete'
+        for row in payload['holdings'] for window in row['news'].values())
+    state=('completed' if all_empty_covered or summaries and set(summaries)==eligible
+           else 'partial' if summaries else 'unavailable')
+    if state!=result['status']:
+        raise ValueError('The summary outcome does not match its coverage.')
+    return [{'instrument_id':instrument,'window':window,**value}
+            for (instrument,window),value in sorted(summaries.items())]
+
+
+def save_summary(day,result):
+    with locked_directory() as root:
+        directory=root/day.isoformat()
+        if snapshots(root)[-1:]!=[directory]:
+            raise ValueError('A newer holding sheet superseded these summaries.')
+        payload,digest=snapshot_content(directory)
+        if result.get('snapshot_sha256')!=digest or current_revision()!=payload['holdings_revision']:
+            raise ValueError('The holding sheet or saved holdings changed before summarization.')
+        saved={'snapshot_sha256':digest,'status':result.get('status'),'summaries':summary_rows(payload,result)}
+        target=directory/'summary.json'
+        if target.exists():
+            existing=json.loads(target.read_text())
+            if existing==saved:
+                return saved
+            old_windows={(entry['instrument_id'],entry['window']) for entry in existing['summaries']}
+            new_windows={(entry['instrument_id'],entry['window']) for entry in saved['summaries']}
+            if existing.get('snapshot_sha256')==digest and not old_windows<new_windows:
+                raise ValueError('Keep the saved windows and add coverage when extending a summary.')
+        staging=Path(tempfile.mkdtemp(prefix='.summary-',dir=root))
+        try:
+            write_file(staging/'summary.json',json.dumps(saved,ensure_ascii=True)+'\n')
+            if current_revision()!=payload['holdings_revision']:
+                raise ValueError('The saved holdings changed before the summaries could be published.')
+            (staging/'summary.json').replace(target)
+            sync_directory(directory)
+        finally:
+            shutil.rmtree(staging)
+        return saved
+
+
+def with_summary(directory,payload,digest):
+    target=directory/'summary.json'
+    if not target.is_file():
+        return payload
+    saved=json.loads(target.read_text())
+    if saved.get('snapshot_sha256')!=digest:
+        return payload
+    windows={(row['instrument_id'],label):window
+             for row in payload['holdings'] for label,window in row['news'].items()}
+    for entry in summary_rows(payload,saved):
+        window=windows[entry['instrument_id'],entry['window']]
+        window['summary']={key:entry[key] for key in ('text','sources')}
+    payload['summary_status']=saved['status']
+    return payload
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='operation',required=True)
@@ -208,23 +299,38 @@ def main():
     refresh.add_argument('--zone',required=True)
     show=commands.add_parser('show')
     show.add_argument('--day',type=date.fromisoformat)
-    show.add_argument('--format',choices=('json','markdown'),default='markdown')
+    show.add_argument('--format',choices=('json','markdown','summary-input'),default='markdown')
+    summarize=commands.add_parser('summarize')
+    summarize.add_argument('--day',type=date.fromisoformat,required=True)
     args=parser.parse_args()
     try:
-        if args.operation=='publish':
+        if args.operation in ('publish','summarize'):
             raw=sys.stdin.buffer.read(MAX_INPUT+1)
             if len(raw)>MAX_INPUT:
                 raise ValueError('The holding sheet input exceeds its size limit.')
-            result=publish(revision=args.revision,cutoff=timestamp(args.cutoff),
-                           local_zone=ZoneInfo(args.zone),observations=json.loads(raw))
-            print(json.dumps({'local_date':result['local_date'],'holdings':len(result['holdings'])}))
+            data=json.loads(raw)
+            if args.operation=='publish':
+                result=publish(revision=args.revision,cutoff=timestamp(args.cutoff),
+                               local_zone=ZoneInfo(args.zone),observations=data)
+                print(json.dumps({'local_date':result['local_date'],'holdings':len(result['holdings'])}))
+            else:
+                if not isinstance(data,dict):
+                    raise ValueError('Provide a news summary object.')
+                result=save_summary(args.day,data)
+                print(json.dumps({'status':result['status'],'summaries':len(result['summaries'])}))
         else:
             root=HOME/'syrup'/'sheets'
             available=snapshots(root)
             selected=[item for item in available if args.day is None or item.name==args.day.isoformat()]
             if not selected: raise ValueError('No holding sheet is available for that date.')
-            filename='snapshot.json' if args.format=='json' else 'sheet.md'
-            print((selected[-1]/filename).read_text(),end='')
+            directory=selected[-1]
+            payload,digest=snapshot_content(directory)
+            if args.format=='summary-input':
+                print(json.dumps({**payload,'snapshot_sha256':digest},ensure_ascii=True))
+            else:
+                payload=with_summary(directory,payload,digest)
+                print(markdown(payload) if args.format=='markdown' else json.dumps(payload,ensure_ascii=True,indent=2)+'\n',
+                      end='')
     except (OSError,ValueError,TypeError,KeyError,ZoneInfoNotFoundError,subprocess.SubprocessError) as error:
         message=str(error) if type(error) is ValueError else 'The private holding sheet could not be confirmed.'
         parser.exit(1,message+'\n')

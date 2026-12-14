@@ -18,3 +18,16 @@ verified window from a coverage gap.
 
 Keep the sheet private. Confirm a refresh only after the published snapshot
 has been read back. Explain partial results in plain language.
+
+When the daily summary job supplies a date, read that sheet with
+`scripts/sheet.py show --day YYYY-MM-DD --format summary-input`. Write one
+short summary per holding and news window that has enough source evidence.
+Save results with `scripts/sheet.py summarize --day YYYY-MM-DD`, reading a
+JSON object from standard input. Include the exact `snapshot_sha256`,
+`status` (`completed`, `partial` or `unavailable`) and `summaries`. Each
+summary has `instrument_id`, `window`, `text` and `sources` from that
+window. If every window is confirmed empty, save `completed` with an empty
+list. Use `unavailable` with an empty list if nothing could be summarized and
+coverage is incomplete. The sheet stays readable while summaries are
+pending. After writing, read the dated sheet with `show` to confirm the saved
+summaries. Keep this scheduled handoff quiet.
