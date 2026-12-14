@@ -129,7 +129,11 @@ def allocation(report,refs,dimension):
         if fx:
             panel.notes.append(f'Currency conversions use dated reference rates from {label(fx["provider"])} {refs.cite(fx_source)}.')
     panel.notes.append(f'Valuation in {currency} · {label(earlier[:10])} to {label(later[:10])} · Full coverage')
-    name,_,value=panel.bars[0]
+    name,largest,value=panel.bars[0]
+    tied=sum(weight==largest for _,weight,_ in panel.bars)
+    if tied>1:
+        groups={'holding':'holdings','sector':'sectors','currency':'currencies'}
+        return [panel],f'{tied} {groups[dimension]} share the largest {qualifier} at {value} as of {label(later[:10])}.'
     if len(name)>180:
         name=name[:179]+'…'
     return [panel],f'{name} is the largest {qualifier} at {value} as of {label(later[:10])}.'
@@ -230,6 +234,8 @@ def present(report,view,dimension):
         summary='Synthetic replay. '+summary
     elif report.get('mode')=='historical_replay':
         summary='Historical replay. '+summary
+    elif report.get('amends'):
+        summary='Updated 08:00 report. '+summary
     return panels,summary,refs
 
 
