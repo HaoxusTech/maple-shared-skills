@@ -13,7 +13,8 @@ from watch_control import MODULE, WatchControl
 from watch_store import Owner as WatchOwner, WatchStore
 
 
-DEFERRED = frozenset(('worker_busy','worker_unavailable','origin_unavailable','module_unavailable','deferred'))
+DEFERRED = frozenset(('worker_busy','worker_unavailable','origin_unavailable','module_unavailable',
+                      'schedule_busy','deferred'))
 
 
 def notice_id(owner, alert):
