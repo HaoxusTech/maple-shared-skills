@@ -16,6 +16,11 @@ attribution. Describe missing history and risk inputs clearly. Historical
 returns do not predict the next move.
 
 Use the generated private report for the evidence table and comparison
-chart. Label historical replays and keep them out of scheduled alert
+chart. For a user-requested recheck, run `scripts/morning_report.py` with the
+saved report's time zone and `--amend` followed by its private directory name.
+It reuses the original cutoff. If the result is updated, give the user the
+labeled corrected report. If it is unchanged or unconfirmed, relay the
+result and keep the earlier report available. This command has no
+scheduled Slack notice. Label historical replays and keep them out of scheduled alert
 delivery. A quiet or closed market needs no routine alert. Do not say a
 check succeeded if the expected observations were unavailable.

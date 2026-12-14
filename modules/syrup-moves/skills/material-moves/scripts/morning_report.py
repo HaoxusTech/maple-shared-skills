@@ -10,7 +10,8 @@ from time import monotonic
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from move_calc import BASIS, as_date, as_time, evidence, source
-from moves import HOME, MAX_INPUT, plain_summary, private_dir, private_holdings, projection, write_report
+from moves import (HOME, MAX_INPUT, plain_summary, private_dir, private_holdings, projection,
+                   read_report, recheck_report, write_report)
 from reference_fx import collect_reference_rates, currency_code
 
 
@@ -166,10 +167,23 @@ def confirmed_valuation(value, revision, observations, cutoff):
     return None
 
 
-def refresh(now, zone, *, fetch, reporting_currency=None, fetch_fx=None):
-    start, cutoff = local_window(now,zone)
-    revision, holdings = private_holdings()
+def refresh(now, zone, *, fetch, reporting_currency=None, fetch_fx=None, amend=None):
     root = HOME/'syrup'
+    directory = root/'moves'
+    original = None
+    if amend is not None:
+        original = read_report(directory,amend)
+        if original['mode']!='completed_session' or original['zone']!=zone.key:
+            raise ValueError('Choose a completed morning report in the same time zone.')
+        original_cutoff = as_time(original['cutoff'])
+        start, cutoff = local_window(original_cutoff,zone)
+        if cutoff!=original_cutoff or cutoff>now:
+            raise ValueError('The saved 08:00 cutoff could not be verified.')
+        if reporting_currency is None:
+            reporting_currency = original['risk'].get('currency')
+    else:
+        start, cutoff = local_window(now,zone)
+    revision, holdings = private_holdings()
     config = read_private_json(root/'move-sources.json',limit=64*1024)
     try:
         sheet_sources = read_private_json(root/'sheet-sources.json',limit=64*1024)
@@ -194,24 +208,36 @@ def refresh(now, zone, *, fetch, reporting_currency=None, fetch_fx=None):
     report = projection({'holdings_revision':revision,'holdings':holdings,'cutoff':cutoff.isoformat(),
                          'zone':zone.key,'observations':observations,'valuation':valuation},replay=False,
                         reporting_currency=reporting_currency,fx=fx)
-    path = write_report(root/'moves',report)
-    # The reviewed Slack delivery path may consume this receipt in a later step.
-    # Report bytes and positions stay in the private home.
-    return {'local_date':report['local_date'],'preview':plain_summary(report),
+    if original is None:
+        path,_ = write_report(directory,report)
+        preview = plain_summary(report)
+        outcome = {}
+    else:
+        path,status,report = recheck_report(directory,amend,original,report)
+        preview = {
+            'updated':plain_summary(report),
+            'unchanged':'The recheck found no new change to report.',
+            'unconfirmed':'I could not verify an earlier reported move. The prior report is still available.',
+        }[status]
+        outcome = {'amendment':status}
+    # A user-requested recheck returns a private artifact without arming a scheduled notice.
+    return {'local_date':report['local_date'],'preview':preview,
             'report_json':str(path/'report.json'),'report_html':str(path/'report.html'),
-            'delivery_candidate':report['delivery_candidate']}
+            'delivery_candidate':report['delivery_candidate'] if original is None else None,**outcome}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--zone',required=True,help='Verified IANA local time zone')
     parser.add_argument('--reporting-currency',type=currency_code,help='Currency for estimated portfolio values')
+    parser.add_argument('--amend',help='Recheck a saved private report at its original cutoff')
     args = parser.parse_args()
     try:
         deadline = monotonic()+FETCH_LIMIT
         result = refresh(datetime.now(timezone.utc),ZoneInfo(args.zone),fetch=lambda url:fetch_json(url,deadline),
-                         reporting_currency=args.reporting_currency,fetch_fx=lambda url:fetch_bytes(url,deadline))
-    except (OSError, ValueError, KeyError, TypeError, ZoneInfoNotFoundError, subprocess.SubprocessError):
+                         reporting_currency=args.reporting_currency,fetch_fx=lambda url:fetch_bytes(url,deadline),
+                         amend=args.amend)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ZoneInfoNotFoundError, subprocess.SubprocessError):
         parser.exit(1,'The scheduled move report could not be confirmed.\n')
     print(json.dumps(result,separators=(',',':')))
 

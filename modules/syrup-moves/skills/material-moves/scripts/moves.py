@@ -23,6 +23,13 @@ SCHEMA='syrup-move-report/v1'
 MAX_INPUT=8*1024*1024
 
 
+def move_evidence(report, amended_holdings=()):
+    rows=[{key:value for key,value in row.items() if key!='retrieved_at'}
+          for row in report['results'] if row['status']=='material'
+          or (row['status']=='within_threshold' and row['instrument_id'] in amended_holdings)]
+    return {'moves':rows,'risk':report['risk']} if rows else {'moves':[]}
+
+
 def projection(data, *, replay, reporting_currency=None, fx=None):
     revision=data['holdings_revision']
     if not isinstance(revision,str) or not re.fullmatch(r'[0-9a-f]{40}',revision):
@@ -59,18 +66,18 @@ def projection(data, *, replay, reporting_currency=None, fx=None):
                                    reporting_currency=reporting_currency,fx=fx)
     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
         risk={'status':'unavailable','reason':'Portfolio valuations could not be verified.'}
-    material=[{key:value for key,value in row.items() if key!='retrieved_at'}
-              for row in results if row['status']=='material']
-    delivery=None
-    if material and not replay:
-        payload=json.dumps({'moves':material,'risk':risk},sort_keys=True,ensure_ascii=True).encode()
-        delivery={'sessions':[[row['instrument_id'],row['session']] for row in material],
-                  'evidence_sha256':hashlib.sha256(payload).hexdigest()}
-    return {'schema':SCHEMA,'mode':'historical_replay' if replay else 'completed_session',
+    report={'schema':SCHEMA,'mode':'historical_replay' if replay else 'completed_session',
             'synthetic':replay and data.get('synthetic') is True,
             'local_date':local_day,'cutoff':cutoff.isoformat(),'zone':data['zone'],
             'holdings_revision':revision,'threshold_pct':'5','results':results,'risk':risk,
-            'delivery_candidate':delivery}
+            'delivery_candidate':None}
+    evidence=move_evidence(report)
+    if evidence['moves'] and not replay:
+        payload=json.dumps(evidence,sort_keys=True,ensure_ascii=True).encode()
+        report['delivery_candidate']={
+            'sessions':[[row['instrument_id'],row['session']] for row in evidence['moves']],
+            'evidence_sha256':hashlib.sha256(payload).hexdigest()}
+    return report
 
 
 def plain_summary(result):
@@ -99,6 +106,8 @@ def plain_summary(result):
         text+=' The report includes estimated allocation changes.'
     if result['mode']=='historical_replay':
         return 'Historical replay. '+text
+    if result.get('amends'):
+        return 'Updated 08:00 report. '+text
     return text
 
 
@@ -124,20 +133,49 @@ def private_holdings():
     return revision,json.loads(git('show',revision+':holdings.json'))
 
 
+def report_name(result,raw):
+    if result.get('amends'):
+        identity={'amends':result['amends'],
+                  'evidence':move_evidence(result,result['amended_holdings'])}
+        raw=json.dumps(identity,sort_keys=True,ensure_ascii=True).encode()
+    day=date.fromisoformat(result['local_date']).isoformat()
+    return day+'-'+hashlib.sha256(raw).hexdigest()[:16]
+
+
+def read_report(directory,name):
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}-[0-9a-f]{16}',name):
+        raise ValueError('Choose an existing private move report.')
+    private_dir(directory)
+    path=directory/name
+    if not path.is_dir():
+        raise ValueError('The specified private report is missing.')
+    private_dir(path)
+    if not (path/'report.html').is_file() or (path/'report.html').is_symlink():
+        raise ValueError('The saved report file is unavailable.')
+    descriptor=os.open(path/'report.json',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(descriptor,'rb') as stream:
+        entry=os.fstat(stream.fileno())
+        if not stat.S_ISREG(entry.st_mode) or entry.st_uid!=os.geteuid():
+            raise ValueError('Use a private report owned by the current user.')
+        raw=stream.read(MAX_INPUT+1)
+    if len(raw)>MAX_INPUT:
+        raise ValueError('The saved report data is too large.')
+    result=json.loads(raw)
+    if result['schema']!=SCHEMA or report_name(result,raw)!=name:
+        raise ValueError('The saved report did not match its recorded identity.')
+    return result
+
+
 def write_report(directory,result):
     private_dir(directory)
-    date.fromisoformat(result['local_date'])
-    raw=json.dumps(result,sort_keys=True,ensure_ascii=True,indent=2)+'\n'
-    digest=hashlib.sha256(raw.encode()).hexdigest()
-    path=directory/(result['local_date']+'-'+digest[:16])
+    raw=(json.dumps(result,sort_keys=True,ensure_ascii=True,indent=2)+'\n').encode()
+    path=directory/report_name(result,raw)
     if path.exists():
-        private_dir(path)
-        if ((path/'report.json').read_text() != raw or not (path/'report.html').is_file()):
-            raise ValueError('This report already exists with unexpected contents.')
-        return path
+        read_report(directory,path.name)
+        return path,False
     temporary=Path(tempfile.mkdtemp(prefix='.moves-',dir=directory))
     try:
-        for filename,text in (('report.json',raw),('report.html',html_report(result,plain_summary(result)))):
+        for filename,text in (('report.json',raw.decode()),('report.html',html_report(result,plain_summary(result)))):
             with (temporary/filename).open('x',encoding='utf-8') as stream:
                 stream.write(text)
                 stream.flush()
@@ -147,11 +185,33 @@ def write_report(directory,result):
         try:
             temporary.rename(path)
         except OSError:
-            if not path.exists() or (path/'report.json').read_text()!=raw:
+            if not path.exists():
                 raise
-        return path
+            read_report(directory,path.name)
+            return path,False
+        return path,True
     finally:
         if temporary.exists(): shutil.rmtree(temporary)
+
+
+def recheck_report(directory,original_name,original,current):
+    """Save a quiet amendment only when verified evidence changes a reported outcome."""
+    tracked=set(original.get('amended_holdings',()))
+    tracked.update(row['instrument_id'] for row in original['results'] if row['status']=='material')
+    previous=move_evidence(original,tracked)
+    latest=move_evidence(current,tracked)
+    current_holdings={row['instrument_id']:row for row in current['results']}
+    for row in previous['moves']:
+        observed=current_holdings.get(row['instrument_id'])
+        if observed is not None and (observed['status'] not in ('material','within_threshold')
+                                     or observed['session']!=row['session']):
+            return directory/original_name,'unconfirmed',current
+    if previous==latest:
+        return directory/original_name,'unchanged',current
+    amendment={**current,'amends':original_name,'delivery_candidate':None,
+               'amended_holdings':sorted(row['instrument_id'] for row in latest['moves'])}
+    path,created=write_report(directory,amendment)
+    return path,'updated' if created else 'unchanged',amendment
 
 
 def main():
@@ -174,7 +234,7 @@ def main():
         else:
             directory=args.replay.absolute()
         report=projection(data,replay=args.replay is not None)
-        path=write_report(directory,report)
+        path,_=write_report(directory,report)
     except (ValueError,KeyError,TypeError,AttributeError,OSError,subprocess.SubprocessError) as error:
         parser.exit(1,(str(error) if type(error) is ValueError else 'The private move report could not be confirmed.')+'\n')
     print(json.dumps({'preview':plain_summary(report),'report_json':str(path/'report.json'),
