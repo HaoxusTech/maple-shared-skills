@@ -103,10 +103,12 @@ def snapshot_rows(identities, observations, previous, *, cutoff, local_zone):
         for kind in METRICS:
             metric=normalize_metric(data.get(kind),cutoff=cutoff,currency=currency,kind=kind)
             previous_metric=prior.get('metrics',{}).get(kind,{})
-            if (prior.get('currency')==currency and previous_metric.get('status') in ('observed','stale')
-                    and (metric['status']=='unavailable' or metric['status']=='stale'
-                         and timestamp(previous_metric['as_of'])>timestamp(metric['as_of']))):
-                metric={**previous_metric,'status':'stale','reason':metric['reason']}
+            if prior.get('currency')==currency and previous_metric.get('status') in ('observed','stale'):
+                if (metric['status'] in ('observed','stale')
+                        and timestamp(previous_metric['as_of'])>timestamp(metric['as_of'])):
+                    metric={**previous_metric,'status':'stale','reason':'The source returned an older observation.'}
+                elif metric['status']=='unavailable':
+                    metric={**previous_metric,'status':'stale','reason':metric['reason']}
             metrics[kind]=metric
         windows=news_windows(data.get('headlines',[]),data.get('coverage'),cutoff=cutoff,local_zone=local_zone)
         rows.append({'instrument_id':instrument,'currency':currency,'metrics':metrics,'news':windows})
