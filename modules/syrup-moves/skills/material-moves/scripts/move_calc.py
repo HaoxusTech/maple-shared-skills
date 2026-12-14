@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 BASIS='split_adjusted_to_last_included_session'
 MATERIAL=Decimal(5)
 FACT_KINDS=('issuer','macro','sector','peer')
+ESTIMATED_UNITS='recorded_units_at_both_closes'
 
 
 def as_date(value):
@@ -246,3 +247,51 @@ def weight_change(valuation, instruments, cutoff):
                 result_rows.append({'dimension':dimension,'name':label,'previous_pct':display_decimal(previous),
                                     'current_pct':display_decimal(current),'change_pp':display_decimal(current-previous)})
     return {**result,'status':'observed','exposures':result_rows}
+
+
+def estimated_weights(holdings, results, cutoff, local_day):
+    """Estimate the change using the same recorded share count at both closes."""
+    checked={row['instrument_id']:row for row in results if row['status'] in ('material','within_threshold')}
+    if not checked:
+        return weight_change(None,(),cutoff)
+    currencies={position['currency'] for position in holdings}
+    if len(currencies)!=1:
+        return {'status':'unavailable',
+                'reason':'Position values in one reporting currency are needed to compare these holdings.'}
+    currency,=currencies
+    prior=max(as_time(row['previous_close_at']) for row in checked.values())
+    latest=max(as_time(row['latest_close_at']) for row in checked.values())
+    if prior>=min(as_time(row['latest_close_at']) for row in checked.values()):
+        return {'status':'unavailable','reason':'The holdings do not have comparable closing sessions.'}
+    snapshots=({'as_of':prior.isoformat(),'complete':True,'positions':[]},
+               {'as_of':latest.isoformat(),'complete':True,'positions':[]})
+    inputs=[]
+    for position in sorted(holdings,key=lambda row:row['instrument_id']):
+        instrument=position['instrument_id']
+        row=checked.get(instrument)
+        values=(None,None)
+        if row is not None and position.get('units') is not None:
+            try:
+                units=decimal(position['units'])
+                recorded=as_date(position.get('as_of'))
+                if recorded>local_day:
+                    raise ValueError('The share count is dated after this report.')
+                with localcontext() as context:
+                    context.prec=180
+                    values=tuple(format(units*decimal(row[key]),'f') for key in ('previous_close','latest_close'))
+                # Retain the same decimal bounds used for supplied position values.
+                for value in values:
+                    decimal(value,allow_zero=True)
+            except (ValueError, ArithmeticError):
+                values=(None,None)
+            else:
+                inputs.append({'instrument_id':instrument,'units':position['units'],
+                               'units_as_of':recorded.isoformat(),'source':row['source']})
+        for snapshot,value in zip(snapshots,values):
+            snapshot['positions'].append({'instrument_id':instrument,'value':value,'value_currency':currency,
+                                          'exposure_currency':currency,'sector':None})
+    risk=weight_change({'currency':currency,'previous':snapshots[0],'current':snapshots[1]},
+                       (position['instrument_id'] for position in holdings),cutoff)
+    if 'exposures' in risk:
+        risk['exposures']=[row for row in risk['exposures'] if row['dimension']!='sector']
+    return {**risk,'basis':ESTIMATED_UNITS,'position_inputs':inputs}

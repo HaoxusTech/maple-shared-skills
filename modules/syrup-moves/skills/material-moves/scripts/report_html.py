@@ -3,7 +3,7 @@
 from html import escape
 import json
 
-from move_calc import FACT_KINDS
+from move_calc import ESTIMATED_UNITS, FACT_KINDS
 
 
 FACT_LABELS={'issuer':'company news','macro':'economic news','sector':'sector activity',
@@ -140,10 +140,17 @@ def risk_report(risk):
                        f'{escape(" Missing " + ", ".join(row["missing"]) + "." if row["missing"] else "")}</p>'
                        for label,row in zip(('Previous','Current'),coverage))
         return '<section><h2>Portfolio exposure</h2><p class="notice">'+reason+'</p>'+detail+'</section>'
-    rows=[(escape(row['dimension'].capitalize()),escape(row['name']),escape(row['previous_pct']+'%'),
+    estimated=risk.get('basis')==ESTIMATED_UNITS
+    rows=[(escape('Listing currency' if estimated and row['dimension']=='currency' else row['dimension'].capitalize()),
+           escape(row['name']),escape(row['previous_pct']+'%'),
            escape(row['current_pct']+'%'),escape(row['change_pp'])) for row in risk['exposures']]
     links=' · '.join(cited(link,label) for label,link in zip(('Previous valuation','Current valuation'),risk['sources']) if link)
-    return ('<section><h2>Portfolio exposure</h2>'
+    note=''
+    if estimated:
+        links=' · '.join(cited(position['source'],position['instrument_id']) for position in risk['position_inputs'])
+        note=('<p class="notice">Estimated allocation changes. Both closes use your saved share counts. '
+              'The estimate excludes trades between the closes. Sector breakdown is unavailable.</p>')
+    return ('<section><h2>Portfolio exposure</h2>'+note+
             f'<p>{escape(risk["as_of"][0][:10])} to {escape(risk["as_of"][1][:10])}, '
             f'with position values in {escape(risk["currency"])}. {links}</p>'
             +table(('Exposure','Category','Previous','Current','Change in points'),rows)+'</section>')

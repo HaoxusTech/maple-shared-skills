@@ -14,7 +14,7 @@ import sys
 import tempfile
 from zoneinfo import ZoneInfo
 
-from move_calc import assess, as_time, weight_change
+from move_calc import ESTIMATED_UNITS, assess, as_time, estimated_weights, weight_change
 from report_html import html_report
 
 
@@ -51,7 +51,11 @@ def projection(data, *, replay):
                  'reason':'An observation failed the source, calendar, or cutoff checks.'}
         results.append(row)
     try:
-        risk=weight_change(data.get('valuation'),currency,cutoff)
+        valuation=data.get('valuation')
+        if valuation or replay:
+            risk=weight_change(valuation,currency,cutoff)
+        else:
+            risk=estimated_weights(held['holdings'],results,cutoff,date.fromisoformat(local_day))
     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
         risk={'status':'unavailable','reason':'Portfolio valuations could not be verified.'}
     material=[{key:value for key,value in row.items() if key!='retrieved_at'}
@@ -90,6 +94,8 @@ def plain_summary(result):
         text='The completed checks found no moves over 5%.'
     if unavailable and unavailable!=len(result['results']):
         text+=f' Data was incomplete for {unavailable} holdings.'
+    if material and result['risk'].get('basis')==ESTIMATED_UNITS and result['risk']['status']=='observed':
+        text+=' The report includes estimated allocation changes.'
     if result['mode']=='historical_replay':
         return 'Historical replay. '+text
     return text
