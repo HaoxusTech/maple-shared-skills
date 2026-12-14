@@ -22,6 +22,8 @@ has been read back. Explain partial results in plain language.
 When the daily summary job supplies a date, read that sheet with
 `scripts/sheet.py show --day YYYY-MM-DD --format summary-input`. Write one
 short summary per holding and news window that has enough source evidence.
+An EDGAR filing topic says what was disclosed. Use the linked filing if the
+summary needs the actual result or impact.
 Save results with `scripts/sheet.py summarize --day YYYY-MM-DD`, reading a
 JSON object from standard input. Include the exact `snapshot_sha256`,
 `status` (`completed`, `partial` or `unavailable`) and `summaries`. Each
