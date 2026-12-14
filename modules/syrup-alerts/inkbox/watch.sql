@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS maple_syrup_watch.rule (
     threshold numeric NOT NULL CHECK (threshold > 0),
     channel text NOT NULL,
     thread_ts text NOT NULL,
+    origin text NOT NULL,
     zone text NOT NULL,
     enabled boolean NOT NULL,
     removed boolean NOT NULL DEFAULT false,

@@ -99,28 +99,31 @@ class WatchStore:
     def __init__(self,pool):
         self.pool=pool
 
-    async def configure(self,owner,rule_id,*,expected,instrument,currency,comparison,threshold,channel,thread_ts,zone,
-                        enabled=True):
+    async def configure(self,owner,rule_id,*,expected,instrument,currency,comparison,threshold,
+                        channel,thread_ts,origin,zone,enabled=True):
         if (not re.fullmatch(r'[A-Z0-9]{4}:[A-Z0-9][A-Z0-9./-]{0,23}',instrument)
                 or not re.fullmatch(r'[A-Z]{3}',currency) or comparison not in ('below','above')
                 or type(enabled) is not bool or not re.fullmatch(r'D[A-Z0-9]{1,31}',channel)
-                or not re.fullmatch(r'[0-9]{1,20}\.[0-9]{6}',thread_ts)):
+                or not re.fullmatch(r'[0-9]{1,20}\.[0-9]{6}',thread_ts)
+                or not re.fullmatch(r'u-[0-9]{4,19}',origin)):
             raise ValueError('Use an exact listing, comparison, currency, and verified private conversation.')
         ZoneInfo(zone)
         price=amount(threshold)
         params=owner.parameters(rule_id)
-        definition=(instrument,currency,comparison,price,channel,thread_ts,zone,enabled)
+        definition=(instrument,currency,comparison,price,zone,enabled)
+        destination=(channel,thread_ts,origin)
         async with self.pool.acquire() as db, db.transaction():
             if expected is None:
                 saved=await db.fetchrow('''INSERT INTO maple_syrup_watch.rule
-                    (team,principal,user_id,id,revision,instrument,currency,comparison,threshold,channel,thread_ts,zone,enabled)
-                    VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8,$9,$10,$11,$12)
-                    ON CONFLICT (team,principal,id) DO NOTHING RETURNING *''',*params,*definition)
+                    (team,principal,user_id,id,revision,instrument,currency,comparison,threshold,zone,enabled,
+                     channel,thread_ts,origin)
+                    VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+                    ON CONFLICT (team,principal,id) DO NOTHING RETURNING *''',*params,*definition,*destination)
                 if saved is not None:
                     return dict(saved)
             row=await self._locked_rule(db,params)
-            fields=('instrument','currency','comparison','threshold','channel','thread_ts','zone','enabled')
-            if row is None or row['removed']:
+            fields=('instrument','currency','comparison','threshold','zone','enabled')
+            if row is None or row['removed'] or (row['channel'],row['thread_ts'],row['origin'])!=destination:
                 raise ValueError('The saved price watch is unavailable.')
             if tuple(row[field] for field in fields)==definition:
                 return dict(row)
@@ -128,9 +131,9 @@ class WatchStore:
                 raise ValueError('The rule changed. Read it again before editing.')
             changed=tuple(row[field] for field in fields[:4])!=definition[:4]
             saved=await db.fetchrow('''UPDATE maple_syrup_watch.rule SET revision=revision+1,
-                instrument=$5,currency=$6,comparison=$7,threshold=$8,channel=$9,thread_ts=$10,zone=$11,enabled=$12,
-                armed=CASE WHEN $13 THEN true ELSE armed END,
-                last_observed=CASE WHEN $13 THEN NULL ELSE last_observed END,last_hour=NULL,crossing=0
+                instrument=$5,currency=$6,comparison=$7,threshold=$8,zone=$9,enabled=$10,
+                armed=CASE WHEN $11 THEN true ELSE armed END,
+                last_observed=CASE WHEN $11 THEN NULL ELSE last_observed END,last_hour=NULL,crossing=0
                 WHERE team=$1 AND principal=$2 AND user_id=$3 AND id=$4 RETURNING *''',*params,*definition,changed)
             await self._supersede(db,params,row['revision'])
             return dict(saved)
@@ -208,7 +211,7 @@ class WatchStore:
 
     async def pending(self,owner):
         async with self.pool.acquire() as db:
-            rows=await db.fetch('''SELECT a.* FROM maple_syrup_watch.alert a
+            rows=await db.fetch('''SELECT a.*,r.origin FROM maple_syrup_watch.alert a
                 JOIN maple_syrup_watch.rule r
                 ON r.team=a.team AND r.principal=a.principal AND r.id=a.rule_id
                 WHERE a.team=$1 AND a.principal=$2 AND r.user_id=$3 AND a.state IN ('pending','unconfirmed')

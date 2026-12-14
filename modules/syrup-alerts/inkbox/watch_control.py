@@ -127,7 +127,7 @@ class WatchControl:
             identity = [self.owner.team, self.owner.user_id, event_id, terms]
             rule_id = uuid5(NAMESPACE_URL, 'maple:syrup-watch-rule:'+encode(identity).decode())
             saved = await self.store.configure(self.owner, rule_id, expected=None, channel=channel,
-                                                thread_ts=thread, **terms)
+                                                thread_ts=thread, origin=value['source'], **terms)
             return {'status': 'saved', 'watch': display(saved)}
 
         rules = await self.store.list(self.owner)
@@ -146,7 +146,7 @@ class WatchControl:
             terms.update({key: value[key] for key in TERMS})
         enabled = current['enabled'] if action == 'change' else action == 'resume'
         saved = await self.store.configure(self.owner, rule_id, expected=revision, enabled=enabled,
-            channel=current['channel'], thread_ts=current['thread_ts'], **terms)
+            channel=current['channel'], thread_ts=current['thread_ts'], origin=current['origin'], **terms)
         return {'status': 'saved', 'watch': display(saved)}
 
     async def run(self, raw):

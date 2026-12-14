@@ -89,16 +89,13 @@ class PriceWatch:
 
     async def _dispatch(self,owner,watch_owner,alert,now):
         destination=alert['channel'],alert['thread_ts']
-        origin=await self.router.managed_schedule_origin(owner,*destination)
-        if origin is None:
-            return 'origin_unavailable'
         key=notice_id(owner,alert)
         definition=Definition('syrup-watch-'+key.hex,self.revision,'hourly')
         attempt=await self.store.reserve_delivery(watch_owner,alert['rule_id'],revision=alert['revision'],
                                                   crossing=alert['crossing'])
         if attempt is None:
             return 'alert_unavailable'
-        message={'origin':origin,'level':'WARNING','context':'Price watch matched.',
+        message={'origin':alert['origin'],'level':'WARNING','context':'Price watch matched.',
                  'output':attempt['body'],'notification':'exact'}
         outcome=await self.router.dispatch_schedule(owner,definition,message,self.occurrences,observed_at=now,
                                                     module=MODULE,destination=destination,notice_id=key)
@@ -137,7 +134,7 @@ def make_managed_job(*,database_secret,read_quote,revision,max_age,allow_insecur
         async def check(connection):
             await require_transaction_role(connection,schema='maple_syrup_watch',
                 tables={'rule','observation','alert'},
-                updates={'rule':{'revision','instrument','currency','comparison','threshold','channel','thread_ts',
+                updates={'rule':{'revision','instrument','currency','comparison','threshold',
                                  'zone','enabled','removed','armed','last_observed','last_hour','crossing'},
                          'alert':{'state','attempts','receipt_id'}},
                 deletes=set(),sequences=set())
