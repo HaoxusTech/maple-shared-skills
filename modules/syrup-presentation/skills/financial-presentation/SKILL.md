@@ -14,7 +14,8 @@ its matching table, or `--format text` if visual delivery is unavailable.
 Report when a full result could not be delivered.
 
 Keep the supplied dates, prices, basis, and evidence. Use the report's
-coverage labels. Missing values are unavailable rather than zero. An
+coverage labels. Keep the estimate label when share counts are used at both
+closes. Missing values are unavailable rather than zero. An
 indexed historical comparison is a price path for a past event. It does
 not show account value or predict returns. Do not infer transactions or
 historical portfolio values from current holdings.

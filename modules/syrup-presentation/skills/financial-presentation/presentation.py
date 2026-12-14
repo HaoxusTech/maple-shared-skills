@@ -81,7 +81,9 @@ class References:
 
 def allocation(report,refs,dimension):
     risk=report['risk']
-    panel=Panel('Current allocation',('Category','Previous','Current','Change','Evidence'),[])
+    estimated=risk.get('basis')=='recorded_units_at_both_closes'
+    category='Listing currency' if estimated and dimension=='currency' else 'Category'
+    panel=Panel('Current allocation',(category,'Previous','Current','Change','Evidence'),[])
     status=risk['status']
     if status not in ('observed','partial','unavailable'):
         raise ValueError('The portfolio coverage status is unsupported.')
@@ -92,29 +94,39 @@ def allocation(report,refs,dimension):
             panel.notes.append(f'{label(date[:10])} · {int(coverage["valued"])} positions valued'
                                +(f' · Missing {missing}' if missing else ''))
         return [panel],panel.notes[0]
-    sources=refs.cite(*risk.get('sources',[]))
     positions=[(number(row['current_pct'],limit=100),row) for row in risk['exposures'] if row['dimension']==dimension]
     positions.sort(key=lambda item:(-item[0],label(item[1]['name'])))
     if not positions:
+        if estimated and dimension=='sector':
+            return [],'Sector breakdown is unavailable for this estimate.'
         panel.notes.append('No allocation values are available for this grouping.')
         return [panel],panel.notes[0]
     if len({row['name'] for _,row in positions})!=len(positions):
         raise ValueError('The report contains duplicate allocation categories.')
+    sources=risk.get('sources',[])
+    if estimated:
+        holding_sources={item['instrument_id']:item['source'] for item in risk['position_inputs']}
+        sources=sorted(set(holding_sources.values()))
     for current,row in positions:
         before=number(row['previous_pct'],limit=100)
         change=number(row['change_pp'],limit=100)
         if before<0 or current<0:
             raise ValueError('Allocation weights cannot be negative.')
         name=label(row['name'])
-        panel.rows.append((name,percent(before),percent(current),percent(change,signed=True)[:-1]+' pp',sources))
+        citations=(refs.cite(holding_sources[row['name']]) if estimated and dimension=='holding'
+                   else refs.cite(*sources))
+        panel.rows.append((name,percent(before),percent(current),percent(change,signed=True)[:-1]+' pp',citations))
         panel.bars.append((name,current,percent(current)))
     currency=label(risk['currency'])
     earlier,later=risk['as_of']
+    qualifier='estimated allocation' if estimated else 'allocation'
+    if estimated:
+        panel.notes.append('Estimates use the same saved share counts at both closes. Sector breakdown is unavailable.')
     panel.notes.append(f'Valuation in {currency} · {label(earlier[:10])} to {label(later[:10])} · Full coverage')
     name,_,value=panel.bars[0]
     if len(name)>180:
         name=name[:179]+'…'
-    return [panel],f'{name} is the largest allocation at {value} as of {label(later[:10])}.'
+    return [panel],f'{name} is the largest {qualifier} at {value} as of {label(later[:10])}.'
 
 
 def report_moves(report,refs):
