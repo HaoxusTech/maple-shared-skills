@@ -23,7 +23,7 @@ SCHEMA='syrup-move-report/v1'
 MAX_INPUT=8*1024*1024
 
 
-def projection(data, *, replay):
+def projection(data, *, replay, reporting_currency=None, fx=None):
     revision=data['holdings_revision']
     if not isinstance(revision,str) or not re.fullmatch(r'[0-9a-f]{40}',revision):
         raise ValueError('A saved holdings revision is required.')
@@ -55,7 +55,8 @@ def projection(data, *, replay):
         if valuation or replay:
             risk=weight_change(valuation,currency,cutoff)
         else:
-            risk=estimated_weights(held['holdings'],results,cutoff,date.fromisoformat(local_day))
+            risk=estimated_weights(held['holdings'],results,cutoff,date.fromisoformat(local_day),
+                                   reporting_currency=reporting_currency,fx=fx)
     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
         risk={'status':'unavailable','reason':'Portfolio valuations could not be verified.'}
     material=[{key:value for key,value in row.items() if key!='retrieved_at'}

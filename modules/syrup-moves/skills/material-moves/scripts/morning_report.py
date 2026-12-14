@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from move_calc import BASIS, as_date, as_time, evidence, source
 from moves import HOME, MAX_INPUT, plain_summary, private_dir, private_holdings, projection, write_report
+from reference_fx import collect_reference_rates, currency_code
 
 
 DAILY = time(8)
@@ -48,7 +49,7 @@ def local_window(now, zone):
     return previous.astimezone(timezone.utc), cutoff.astimezone(timezone.utc)
 
 
-def fetch_json(url, deadline):
+def fetch_bytes(url, deadline):
     remaining = deadline-monotonic()
     if remaining <= 0:
         raise TimeoutError('The source collection budget expired.')
@@ -56,7 +57,11 @@ def fetch_json(url, deadline):
                             stderr=subprocess.DEVNULL, timeout=min(8, remaining), check=True)
     if len(result.stdout) > MAX_INPUT:
         raise ValueError('The evidence source exceeds its size limit.')
-    value = json.loads(result.stdout)
+    return result.stdout
+
+
+def fetch_json(url, deadline):
+    value = json.loads(fetch_bytes(url, deadline))
     if not isinstance(value, dict):
         raise ValueError('A published evidence document must be an object.')
     return value
@@ -161,7 +166,7 @@ def confirmed_valuation(value, revision, observations, cutoff):
     return None
 
 
-def refresh(now, zone, *, fetch):
+def refresh(now, zone, *, fetch, reporting_currency=None, fetch_fx=None):
     start, cutoff = local_window(now,zone)
     revision, holdings = private_holdings()
     root = HOME/'syrup'
@@ -182,9 +187,13 @@ def refresh(now, zone, *, fetch):
         valuations = read_private_json(root/'move-valuations.json',limit=MAX_INPUT)
     except (OSError,ValueError):
         valuations = {}
+    valuation = confirmed_valuation(valuations,revision,observations,cutoff)
+    fx = None
+    if valuation is None and reporting_currency and fetch_fx:
+        fx = collect_reference_rates(holdings,observations,reporting_currency,cutoff,fetch_fx)
     report = projection({'holdings_revision':revision,'holdings':holdings,'cutoff':cutoff.isoformat(),
-                         'zone':zone.key,'observations':observations,
-                         'valuation':confirmed_valuation(valuations,revision,observations,cutoff)},replay=False)
+                         'zone':zone.key,'observations':observations,'valuation':valuation},replay=False,
+                        reporting_currency=reporting_currency,fx=fx)
     path = write_report(root/'moves',report)
     # The reviewed Slack delivery path may consume this receipt in a later step.
     # Report bytes and positions stay in the private home.
@@ -196,10 +205,12 @@ def refresh(now, zone, *, fetch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--zone',required=True,help='Verified IANA local time zone')
+    parser.add_argument('--reporting-currency',type=currency_code,help='Currency for estimated portfolio values')
     args = parser.parse_args()
     try:
         deadline = monotonic()+FETCH_LIMIT
-        result = refresh(datetime.now(timezone.utc),ZoneInfo(args.zone),fetch=lambda url:fetch_json(url,deadline))
+        result = refresh(datetime.now(timezone.utc),ZoneInfo(args.zone),fetch=lambda url:fetch_json(url,deadline),
+                         reporting_currency=args.reporting_currency,fetch_fx=lambda url:fetch_bytes(url,deadline))
     except (OSError, ValueError, KeyError, TypeError, ZoneInfoNotFoundError, subprocess.SubprocessError):
         parser.exit(1,'The scheduled move report could not be confirmed.\n')
     print(json.dumps(result,separators=(',',':')))

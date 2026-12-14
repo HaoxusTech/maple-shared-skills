@@ -249,16 +249,33 @@ def weight_change(valuation, instruments, cutoff):
     return {**result,'status':'observed','exposures':result_rows}
 
 
-def estimated_weights(holdings, results, cutoff, local_day):
+def estimated_value(units, close, day, listing, target, rates):
+    with localcontext() as context:
+        context.prec=180
+        value=units*decimal(close)
+        if listing!=target:
+            references=rates.get(day,{})
+            listing_rate=Decimal(1) if listing=='EUR' else decimal(references.get(listing))
+            target_rate=Decimal(1) if target=='EUR' else decimal(references.get(target))
+            value=(value*target_rate/listing_rate).quantize(Decimal('1e-24'))
+        result=format(value,'f')
+        decimal(result,allow_zero=True)
+        return result
+
+
+def estimated_weights(holdings, results, cutoff, local_day, *, reporting_currency=None, fx=None):
     """Estimate the change using the same recorded share count at both closes."""
     checked={row['instrument_id']:row for row in results if row['status'] in ('material','within_threshold')}
     if not checked:
         return weight_change(None,(),cutoff)
     currencies={position['currency'] for position in holdings}
-    if len(currencies)!=1:
-        return {'status':'unavailable',
-                'reason':'Position values in one reporting currency are needed to compare these holdings.'}
-    currency,=currencies
+    if reporting_currency is None:
+        if len(currencies)!=1:
+            return {'status':'unavailable',
+                    'reason':'Position values in one reporting currency are needed to compare these holdings.'}
+        reporting_currency,=currencies
+    rates=fx['rates'] if fx else {}
+    currency=reporting_currency
     prior=max(as_time(row['previous_close_at']) for row in checked.values())
     latest=max(as_time(row['latest_close_at']) for row in checked.values())
     if prior>=min(as_time(row['latest_close_at']) for row in checked.values()):
@@ -276,22 +293,30 @@ def estimated_weights(holdings, results, cutoff, local_day):
                 recorded=as_date(position.get('as_of'))
                 if recorded>local_day:
                     raise ValueError('The share count is dated after this report.')
-                with localcontext() as context:
-                    context.prec=180
-                    values=tuple(format(units*decimal(row[key]),'f') for key in ('previous_close','latest_close'))
-                # Retain the same decimal bounds used for supplied position values.
-                for value in values:
-                    decimal(value,allow_zero=True)
             except (ValueError, ArithmeticError):
-                values=(None,None)
+                pass
             else:
-                inputs.append({'instrument_id':instrument,'units':position['units'],
-                               'units_as_of':recorded.isoformat(),'source':row['source']})
+                amounts=[]
+                for close,day in (('previous_close','previous_session'),('latest_close','session')):
+                    try:
+                        value=estimated_value(units,row[close],row[day],position['currency'],currency,rates)
+                    except (ValueError, ArithmeticError):
+                        value=None
+                    amounts.append(value)
+                values=amounts
+                if any(value is not None for value in values):
+                    inputs.append({'instrument_id':instrument,'units':position['units'],
+                                   'units_as_of':recorded.isoformat(),'source':row['source']})
         for snapshot,value in zip(snapshots,values):
             snapshot['positions'].append({'instrument_id':instrument,'value':value,'value_currency':currency,
-                                          'exposure_currency':currency,'sector':None})
+                                          'exposure_currency':position['currency'],'sector':None})
     risk=weight_change({'currency':currency,'previous':snapshots[0],'current':snapshots[1]},
                        (position['instrument_id'] for position in holdings),cutoff)
     if 'exposures' in risk:
         risk['exposures']=[row for row in risk['exposures'] if row['dimension']!='sector']
-    return {**risk,'basis':ESTIMATED_UNITS,'position_inputs':inputs}
+    risk.update(basis=ESTIMATED_UNITS, position_inputs=inputs)
+    if currencies != {currency}:
+        risk['fx']=fx
+        if any(day['missing'] for day in risk.get('coverage',[])):
+            risk['reason']='Some positions lack a verified close, share count or same-date exchange rate.'
+    return risk

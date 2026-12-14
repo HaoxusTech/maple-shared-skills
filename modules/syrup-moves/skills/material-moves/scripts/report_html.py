@@ -132,14 +132,27 @@ def instrument_report(row):
     return line+'</section>'
 
 
+def exchange_rate_evidence(fx):
+    if fx is None:
+        return ''
+    note=cited(fx['source'],fx['provider'])
+    rows=[(escape(day),escape(currency),escape(value))
+          for day,rates in sorted(fx['rates'].items()) for currency,value in sorted(rates.items())]
+    if not rows:
+        return '<p>No same-date reference rates were available. '+note+'.</p>'
+    return ('<p>Currency conversions use dated indicative reference rates. '+note+'.</p>'
+            +table(('Date','Currency','Units per euro'),rows))
+
+
 def risk_report(risk):
+    exchange_rates=exchange_rate_evidence(risk.get('fx'))
     if risk['status']!='observed':
         reason=escape(risk['reason'])
         coverage=risk.get('coverage',[])
         detail=''.join(f'<p>{label} valuation covers {row["valued"]} positions.'
                        f'{escape(" Missing " + ", ".join(row["missing"]) + "." if row["missing"] else "")}</p>'
                        for label,row in zip(('Previous','Current'),coverage))
-        return '<section><h2>Portfolio exposure</h2><p class="notice">'+reason+'</p>'+detail+'</section>'
+        return '<section><h2>Portfolio exposure</h2><p class="notice">'+reason+'</p>'+detail+exchange_rates+'</section>'
     estimated=risk.get('basis')==ESTIMATED_UNITS
     rows=[(escape('Listing currency' if estimated and row['dimension']=='currency' else row['dimension'].capitalize()),
            escape(row['name']),escape(row['previous_pct']+'%'),
@@ -153,7 +166,7 @@ def risk_report(risk):
     return ('<section><h2>Portfolio exposure</h2>'+note+
             f'<p>{escape(risk["as_of"][0][:10])} to {escape(risk["as_of"][1][:10])}, '
             f'with position values in {escape(risk["currency"])}. {links}</p>'
-            +table(('Exposure','Category','Previous','Current','Change in points'),rows)+'</section>')
+            +table(('Exposure','Category','Previous','Current','Change in points'),rows)+exchange_rates+'</section>')
 
 
 def html_report(result,preview):
