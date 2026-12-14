@@ -85,6 +85,8 @@ def allocation(report,refs,dimension):
     category='Listing currency' if estimated and dimension=='currency' else 'Category'
     panel=Panel('Current allocation',(category,'Previous','Current','Change','Evidence'),[])
     status=risk['status']
+    fx=risk.get('fx') if estimated else None
+    fx_source=fx['source'] if fx else None
     if status not in ('observed','partial','unavailable'):
         raise ValueError('The portfolio coverage status is unsupported.')
     if status!='observed':
@@ -93,6 +95,8 @@ def allocation(report,refs,dimension):
             missing=', '.join(label(name) for name in coverage['missing'])
             panel.notes.append(f'{label(date[:10])} · {int(coverage["valued"])} positions valued'
                                +(f' · Missing {missing}' if missing else ''))
+        if fx:
+            panel.notes.append(f'Dated reference rates from {label(fx["provider"])} {refs.cite(fx_source)}.')
         return [panel],panel.notes[0]
     positions=[(number(row['current_pct'],limit=100),row) for row in risk['exposures'] if row['dimension']==dimension]
     positions.sort(key=lambda item:(-item[0],label(item[1]['name'])))
@@ -106,14 +110,14 @@ def allocation(report,refs,dimension):
     sources=risk.get('sources',[])
     if estimated:
         holding_sources={item['instrument_id']:item['source'] for item in risk['position_inputs']}
-        sources=sorted(set(holding_sources.values()))
+        sources=[*sorted(set(holding_sources.values())),fx_source]
     for current,row in positions:
         before=number(row['previous_pct'],limit=100)
         change=number(row['change_pp'],limit=100)
         if before<0 or current<0:
             raise ValueError('Allocation weights cannot be negative.')
         name=label(row['name'])
-        citations=(refs.cite(holding_sources[row['name']]) if estimated and dimension=='holding'
+        citations=(refs.cite(holding_sources[row['name']],fx_source) if estimated and dimension=='holding'
                    else refs.cite(*sources))
         panel.rows.append((name,percent(before),percent(current),percent(change,signed=True)[:-1]+' pp',citations))
         panel.bars.append((name,current,percent(current)))
@@ -122,6 +126,8 @@ def allocation(report,refs,dimension):
     qualifier='estimated allocation' if estimated else 'allocation'
     if estimated:
         panel.notes.append('Estimates use the same saved share counts at both closes. Sector breakdown is unavailable.')
+        if fx:
+            panel.notes.append(f'Currency conversions use dated reference rates from {label(fx["provider"])} {refs.cite(fx_source)}.')
     panel.notes.append(f'Valuation in {currency} · {label(earlier[:10])} to {label(later[:10])} · Full coverage')
     name,_,value=panel.bars[0]
     if len(name)>180:
