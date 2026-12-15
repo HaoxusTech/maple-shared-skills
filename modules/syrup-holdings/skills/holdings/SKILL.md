@@ -54,20 +54,10 @@ position includes `exchange` (ISO market identifier), `symbol` (exact listing),
 Include `units` or `weight_percent` as decimal strings when the user gives a
 size. The tool derives the instrument ID.
 
-This is a fictional example for an empty portfolio. Substitute the user's
-holdings and current request ID. For an existing portfolio use the revision
-from `read` instead of `none` and include its unchanged holdings.
-
-```sh
-python3 /approved-skills/skills/holdings/scripts/holdings.py save --expected none --request-id u-0001 <<'JSON'
-{
-  "schema": "holdings/v1",
-  "holdings": [
-    {"exchange": "XNAS", "symbol": "EXAMPLE", "currency": "USD", "as_of": "2026-01-02", "units": "2.5"}
-  ]
-}
-JSON
-```
+Use the revision returned by the first read as `--expected`. Use `none` only
+if that read actually returned a null revision. Build the updated document
+from the existing holdings and the confirmed changes. Pipe the document to
+`holdings.py save --expected <revision> --request-id <request-id>`.
 
 Read the Syrup portfolio again after saving. Confirm only the investments
 and sizes visible in that saved portfolio. If the revision changed, reread
