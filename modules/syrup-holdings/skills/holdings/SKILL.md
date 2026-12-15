@@ -14,9 +14,8 @@ currency, and date when known. Use decimal strings for `units` and
 `weight_percent`.
 
 ```sh
-python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 <<'JSON'
-[{"company":"Company name","units":"2.5"},{"symbol":"FABRICATED","exchange":"Nasdaq","currency":"USD","units":"4.25"}]
-JSON
+python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 \
+  '[{"company":"Company name","units":"2.5"},{"symbol":"FABRICATED","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
 ```
 
 The command checks the public SEC listing index without sending user details.

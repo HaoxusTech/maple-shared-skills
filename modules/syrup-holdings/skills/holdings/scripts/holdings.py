@@ -218,11 +218,6 @@ def set_size(repository, instrument, size, *, request_id):
     return save_holdings(repository, document, expected_revision=revision, request_id=request_id)
 
 
-def add_holding(repository, holding, *, request_id):
-    """Add a known listing while leaving existing positions intact."""
-    return add_holdings(repository, [holding], request_id=request_id)
-
-
 def add_holdings(repository, holdings, *, request_id):
     """Add the identified holdings from one request in one Git update."""
     revision, document = read_holdings(repository)
@@ -339,18 +334,10 @@ def main():
     lookup.add_argument('name')
     record = commands.add_parser('record', help='Record all holdings from one request')
     record.add_argument('--request-id', required=True)
+    record.add_argument('positions_json', nargs='?', default='-', help='One JSON array, or - to read standard input')
     save=commands.add_parser('save')
     save.add_argument('--expected',required=True)
     save.add_argument('--request-id',required=True)
-    add = commands.add_parser('add', help='Save one identified holding')
-    add.add_argument('symbol')
-    add.add_argument('--exchange', required=True, help='Exchange name or ISO market identifier')
-    add.add_argument('--currency', required=True)
-    add.add_argument('--as-of')
-    add_size = add.add_mutually_exclusive_group()
-    add_size.add_argument('--units')
-    add_size.add_argument('--weight-percent')
-    add.add_argument('--request-id', required=True)
     update=commands.add_parser('set-size', help='Correct the size of one saved listing')
     update.add_argument('instrument', help='Exact saved listing, for example XNAS:EXAMPLE')
     size=update.add_mutually_exclusive_group(required=True)
@@ -362,30 +349,25 @@ def main():
         if args.operation == 'lookup-company':
             outcome = {'source': SEC_LISTINGS_URL, 'listings': company_listings(args.name, sec_listings())}
         elif args.operation == 'record':
-            outcome = record_holdings(PRIVATE_REPOSITORY, decode(sys.stdin.buffer.read(MAX_DOCUMENT+1)),
-                                      request_id=args.request_id)
+            positions = (sys.stdin.buffer.read(MAX_DOCUMENT+1)
+                         if args.positions_json == '-' else args.positions_json.encode('utf-8'))
+            outcome = record_holdings(PRIVATE_REPOSITORY, decode(positions), request_id=args.request_id)
         elif args.operation=='read':
             revision,document=read_holdings(PRIVATE_REPOSITORY)
             outcome={'revision':revision,'document':document}
+        elif args.operation == 'set-size':
+            size = {}
+            if args.units is not None:
+                size['units'] = args.units
+            if args.weight_percent is not None:
+                size['weight_percent'] = args.weight_percent
+            revision, document, changed = set_size(PRIVATE_REPOSITORY, args.instrument, size,
+                                                   request_id=args.request_id)
+            outcome={'revision':revision,'document':document,'changed':changed}
         else:
-            if args.operation in ('add', 'set-size'):
-                size = {}
-                if args.units is not None:
-                    size['units'] = args.units
-                if args.weight_percent is not None:
-                    size['weight_percent'] = args.weight_percent
-                if args.operation == 'add':
-                    holding = {'exchange': args.exchange, 'symbol': args.symbol, 'currency': args.currency, **size}
-                    if args.as_of is not None:
-                        holding['as_of'] = args.as_of
-                    revision, document, changed = add_holding(PRIVATE_REPOSITORY, holding, request_id=args.request_id)
-                else:
-                    revision, document, changed = set_size(PRIVATE_REPOSITORY, args.instrument, size,
-                                                           request_id=args.request_id)
-            else:
-                expected=None if args.expected=='none' else args.expected
-                revision,document,changed=save_holdings(PRIVATE_REPOSITORY,
-                    decode(sys.stdin.buffer.read(MAX_DOCUMENT+1)),expected_revision=expected,request_id=args.request_id)
+            expected=None if args.expected=='none' else args.expected
+            revision,document,changed=save_holdings(PRIVATE_REPOSITORY,
+                decode(sys.stdin.buffer.read(MAX_DOCUMENT+1)),expected_revision=expected,request_id=args.request_id)
             outcome={'revision':revision,'document':document,'changed':changed}
     except (HoldingsError,OSError) as error:
         message=str(error) if isinstance(error,HoldingsError) else 'The private holdings operation was unavailable.'
