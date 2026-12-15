@@ -17,6 +17,12 @@ PRIVATE_REPOSITORY=Path('/home/maple/syrup/holdings.git')
 REF='refs/heads/main'
 FILENAME='holdings.json'
 SCHEMA='holdings/v1'
+# ISO 10383 operating market identifiers for the supported exchange names.
+EXCHANGE_NAMES = {
+    'nasdaq': 'XNAS',
+    'new york stock exchange': 'XNYS',
+    'nyse': 'XNYS',
+}
 MAX_DOCUMENT=512*1024
 SHA=re.compile(r'[0-9a-f]{40}\Z')
 GIT_ENV={'PATH':'/usr/bin:/bin','HOME':'/nonexistent','LANG':'C.UTF-8',
@@ -75,6 +81,8 @@ def canonicalize(document):
                 or not all(isinstance(entry[key],str) for key in required)):
             raise HoldingsError('Each holding needs an exchange, symbol, currency and as-of date.')
         exchange,symbol,currency,as_of=(entry[key] for key in ('exchange','symbol','currency','as_of'))
+        if 'instrument_id' not in entry:
+            exchange = EXCHANGE_NAMES.get(' '.join(exchange.casefold().split()), exchange)
         if (not re.fullmatch(r'[A-Z0-9]{4}',exchange)
                 or not re.fullmatch(r'[A-Z0-9][A-Z0-9./-]{0,23}',symbol)
                 or not re.fullmatch(r'[A-Z]{3}',currency)):

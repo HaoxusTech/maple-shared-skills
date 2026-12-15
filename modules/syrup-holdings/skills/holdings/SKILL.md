@@ -49,10 +49,14 @@ to save them. Keep ambiguous holdings pending and ask a focused question
 about them. Preserve existing positions that the user did not change.
 
 Pass the entire updated `holdings/v1` document through standard input. Each
-position includes `exchange` (ISO market identifier), `symbol` (exact listing),
-`currency` (ISO currency), and `as_of` (YYYY-MM-DD as stated or observed).
-Include `units` or `weight_percent` as decimal strings when the user gives a
-size. The tool derives the instrument ID.
+position includes `exchange`, `symbol` (exact listing), `currency` (ISO
+currency), and `as_of` (YYYY-MM-DD as stated or observed). For a new holding,
+pass NYSE, New York Stock Exchange, or Nasdaq exactly as the user named it.
+For other exchanges, use the matching ISO market identifier. Omit
+`instrument_id` on new holdings so the tool derives it. Do not copy the exchange
+of an existing position into the new holding. Include `units` or
+`weight_percent` as decimal strings when the user gives a size. Check the
+saved exchange as well as the symbol and size before confirming.
 
 Use the revision returned by the first read as `--expected`. Use `none` only
 if that read actually returned a null revision. Build the updated document
