@@ -7,15 +7,16 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 For a request to save holdings, run `record` before replying, including when
 the user gives only a company name. Send one JSON array with every new holding.
-Use `company` for a company name alone. If the user supplied or confirmed a
-ticker, use `symbol` alone for the listing. A ticker inferred from a company
-name does not resolve multiple listings. Include the supplied exchange,
-currency, and date when known. Use decimal strings for `units` and
-`weight_percent`.
+Use `company` for a company name alone, even if you think you know its ticker.
+If the user supplied or confirmed a ticker, use `symbol` and put the exact
+phrase from the user's message containing that ticker in `stated_in`. The tool
+uses the quote to check the input and discards it before saving. Include the
+supplied exchange, currency, and date when known. Use decimal strings for
+`units` and `weight_percent`.
 
 ```sh
 python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 \
-  '[{"company":"Company name","units":"2.5"},{"symbol":"FABRICATED","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
+  '[{"company":"Company name","units":"2.5"},{"symbol":"FABRICATED","stated_in":"4.25 FABRICATED shares","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
 ```
 
 The command checks the public SEC listing index without sending user details.
@@ -25,9 +26,9 @@ the user owns, without suggesting choices. Carry forward the details already
 provided when the user clarifies.
 
 `record` adds the identified holdings together and verifies the saved portfolio.
-Confirm the holdings and sizes in its saved result. If Syrup storage is
-unavailable, use ordinary private workspace storage for confirmed holdings
-when appropriate. Describe what was saved and whether Syrup can see it yet.
+Confirm the holdings and sizes in its saved result. If the user asked you to
+update their Syrup portfolio and the tool could not save, say the update is
+pending. Use another private file when the user asks for a separate record.
 
 ## Set up or read a portfolio
 

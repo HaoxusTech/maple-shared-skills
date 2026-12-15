@@ -283,7 +283,7 @@ def record_holdings(repository, positions, *, request_id):
     """Resolve the user's investment descriptions before making any Git update."""
     if not isinstance(positions, list) or not positions:
         raise HoldingsError('Provide the holdings from the request as a nonempty JSON array.')
-    allowed = {'company', 'symbol', 'exchange', 'currency', 'units', 'weight_percent', 'as_of'}
+    allowed = {'company', 'symbol', 'stated_in', 'exchange', 'currency', 'units', 'weight_percent', 'as_of'}
     holdings = []
     questions = []
     catalog = None
@@ -294,6 +294,7 @@ def record_holdings(repository, positions, *, request_id):
             raise HoldingsError('Provide either a company name or the stated ticker for each holding.')
         holding = dict(position)
         company = holding.pop('company', None)
+        stated_in = holding.pop('stated_in', '')
         if company is not None:
             if catalog is None:
                 catalog = sec_listings()
@@ -310,6 +311,12 @@ def record_holdings(repository, positions, *, request_id):
                 questions.append(listing_question(company, candidates))
                 continue
             holding.update(matching[0])
+        else:
+            symbol = holding['symbol'].strip()
+            flags = re.IGNORECASE if len(symbol) > 2 else 0
+            if not re.search(rf'(?<![\w.-]){re.escape(symbol)}(?![\w-]|\.[\w])', stated_in, flags):
+                questions.append('Which ticker does your account show for the holding you want to save?')
+                continue
         if 'exchange' not in holding:
             questions.append(f"Which exchange does your account show for {holding['symbol']}?")
             continue
@@ -321,7 +328,7 @@ def record_holdings(repository, positions, *, request_id):
             holding['currency'] = 'USD'
         holdings.append(holding)
     if questions:
-        return {'needs_clarification': questions}
+        return {'needs_clarification': list(dict.fromkeys(questions))}
     revision, document, changed = add_holdings(repository, holdings, request_id=request_id)
     return {'revision': revision, 'document': document, 'changed': changed}
 
