@@ -299,7 +299,7 @@ def record_holdings(repository, positions, *, request_id):
             raise HoldingsError('Provide either a company name or the stated ticker for each holding.')
         holding = dict(position)
         company = holding.pop('company', None)
-        if company is not None and 'symbol' not in holding:
+        if company is not None:
             if catalog is None:
                 catalog = sec_listings()
             candidates = company_listings(company, catalog)
@@ -308,6 +308,10 @@ def record_holdings(repository, positions, *, request_id):
                 expected_market = market_id(holding['exchange'])
                 matching = [item for item in matching if market_id(item['exchange']) == expected_market]
             if len(matching) != 1 or 'exchange' not in holding and len(candidates) != 1:
+                questions.append(listing_question(company, candidates))
+                continue
+            proposed_symbol = holding.get('symbol')
+            if proposed_symbol and proposed_symbol.strip().upper() != matching[0]['symbol']:
                 questions.append(listing_question(company, candidates))
                 continue
             holding.update(matching[0])

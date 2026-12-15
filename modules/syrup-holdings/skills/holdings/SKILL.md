@@ -7,9 +7,11 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 For a request to save holdings, run `record` before replying, including when
 the user gives only a company name. Send one JSON array with every new holding.
-Pass an unconfirmed company name as `company` and a user-supplied or confirmed
-ticker as `symbol`. Include the supplied exchange, currency, and date when
-known. Use decimal strings for `units` and `weight_percent`.
+Use `company` for a company name alone. If the user supplied or confirmed a
+ticker, use `symbol` alone for the listing. A ticker inferred from a company
+name does not resolve multiple listings. Include the supplied exchange,
+currency, and date when known. Use decimal strings for `units` and
+`weight_percent`.
 
 ```sh
 python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 <<'JSON'
