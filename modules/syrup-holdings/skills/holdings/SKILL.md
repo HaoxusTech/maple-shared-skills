@@ -5,7 +5,10 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 ## Record the holdings from one request
 
-When the user gives investments to track, make `record` your first holdings command. This also applies when a company name could mean several listings. The command checks names before writing. Use its returned candidates to ask the user which ticker they own.
+When the user gives investments to track, make `record` your first holdings
+command, including when a company name could mean several listings. It checks
+names before writing. If it returns `needs_clarification`, say only the
+returned question and wait. The question asks what the user already owns.
 Run `record` once, with one JSON array containing every new holding in the
 request. Give each holding exactly one identifier. Use `company` for the company
 name the user gave, or `symbol` for the ticker they supplied or confirmed.
@@ -22,11 +25,8 @@ JSON
 
 Pass the JSON on standard input using the example above. The command checks
 company names against the public SEC listing index without sending user details.
-If it returns `needs_clarification`, it made no commit. When it supplies a
-`question`, send that question as written. The listing index supplies ticker
-and exchange, so keep the question to those fields. If the output lists a
-missing detail, ask for that detail. Carry forward the sizes and other details
-the user already provided when retrying after clarification.
+If it returns `needs_clarification`, it made no commit. Carry forward the sizes
+and other details the user already provided when retrying after clarification.
 
 `record` adds the identified holdings together and verifies the saved portfolio.
 Confirm the holdings and sizes in its saved result. If Syrup storage is

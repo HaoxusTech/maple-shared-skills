@@ -281,7 +281,7 @@ def listing_question(company, candidates):
         choices = [f"{item['symbol']} ({item['exchange']})" if item['exchange'] else item['symbol']
                    for item in candidates]
         question += ' I found ' + ', '.join(choices) + '.'
-    return {'company': company, 'listings': candidates, 'question': question}
+    return question
 
 
 def record_holdings(repository, positions, *, request_id):
@@ -312,12 +312,12 @@ def record_holdings(repository, positions, *, request_id):
                 continue
             holding.update(matching[0])
         if 'exchange' not in holding:
-            questions.append({'symbol': holding['symbol'], 'missing': ['exchange']})
+            questions.append(f"Which exchange does your account show for {holding['symbol']}?")
             continue
         if 'currency' not in holding:
             exchange = market_id(holding['exchange'])
             if exchange not in EXCHANGE_NAMES.values():
-                questions.append({'symbol': holding['symbol'], 'missing': ['currency']})
+                questions.append(f"Which currency does your account show for {holding['symbol']}?")
                 continue
             holding['currency'] = 'USD'
         holdings.append(holding)
