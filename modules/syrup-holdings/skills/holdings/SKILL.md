@@ -3,14 +3,6 @@ name: holdings
 description: Use for Maple-Syrup setup and requests to track, list, save, or correct the user's private investments.
 ---
 
-## Confirm the listing before a write
-
-If the user's words could identify multiple listings or share classes, ask which
-one they own and stop for their reply before writing that holding. A company
-name alone does not choose between its Class A and Class C shares. Keep the
-holding pending in every storage location until it is clear which one they
-mean. If they already gave an unambiguous listing, proceed directly.
-
 ## Set up or read a portfolio
 
 Read the current Syrup portfolio first. In Maple's Sandbox, use the installed
@@ -42,38 +34,32 @@ Use `--weight-percent` to correct a weight. The command uses the current Git
 revision and leaves every other entry as it was. If the user could mean more
 than one listing, ask which one. Confirm the new size only after a successful readback.
 
-## Save the holdings the user provides
+## Record the holdings from one request
 
-An ordinary reply giving identifiable holdings during onboarding is enough
-to save them. Keep ambiguous holdings pending and ask a focused question
-about them. Preserve existing positions that the user did not change.
+An ordinary reply giving holdings during onboarding is enough to record them.
+Run `record` once, with one JSON array containing every new holding in the
+request. Use `company` for the company name the user gave. Use `symbol` when
+the user supplied or confirmed a ticker. Supply the stated exchange and currency
+when known. Include `units` or `weight_percent` as decimal strings when given.
+Include `as_of` if the user supplied a date. Use only facts the user gave or
+confirmed when selecting a listing.
 
-For one new holding, call `holdings.py add <symbol> --exchange <exchange>
---currency <currency> --request-id <request-id>`. Use the exchange the user
-named. Pass `--units <number>` or `--weight-percent <number>` whenever
-the user provides a size. Use `--as-of` if the user supplied a date.
-The command reads the current revision and adds only that listing.
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 <<'JSON'
+[{"company":"Company name","units":"2.5"},{"symbol":"FABRICATED","exchange":"Nasdaq","currency":"USD","units":"4.25"}]
+JSON
+```
 
-For multiple changes, pass the entire updated `holdings/v1` document through standard input. Each
-position includes `exchange`, `symbol` (exact listing), `currency` (ISO
-currency), and `as_of` (YYYY-MM-DD as stated or observed). For a new holding,
-pass NYSE, New York Stock Exchange, or Nasdaq exactly as the user named it.
-For other exchanges, use the matching ISO market identifier. Omit
-`instrument_id` on new holdings so the tool derives it. Do not copy the exchange
-of an existing position into the new holding. Include `units` or
-`weight_percent` as decimal strings when the user gives a size. Check the
-saved exchange as well as the symbol and size before confirming.
+The command checks company names against the public SEC listing index without
+sending user details. If it returns `needs_clarification`, it made no commit.
+Ask one question using the returned tickers and exchanges, or ask for the
+listing shown in the user's account if none matched. Carry forward the sizes
+and other details they already provided when retrying after clarification.
 
-Use the revision returned by the first read as `--expected`. Use `none` only
-if that read actually returned a null revision. Build the updated document
-from the existing holdings and the confirmed changes. Pipe the document to
-`holdings.py save --expected <revision> --request-id <request-id>`.
-
-Read the Syrup portfolio again after saving. Confirm only the investments
-and sizes visible in that saved portfolio. If the revision changed, reread
-before deciding how to apply the user's update. If Syrup storage is unavailable,
-Maple can still use its ordinary private workspace storage. Describe what was
-saved and whether Syrup can see it yet.
+`record` adds the identified holdings together and verifies the saved portfolio.
+Confirm the holdings and sizes in its saved result. If Syrup storage is
+unavailable, use ordinary private workspace storage for confirmed holdings
+when appropriate. Describe what was saved and whether Syrup can see it yet.
 
 Use plain language. Keep paths, Git revisions and request IDs in the internal
 record unless the user asks. Keep personal holdings private and outside shared
