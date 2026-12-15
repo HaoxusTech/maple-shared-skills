@@ -1,6 +1,6 @@
 ---
 name: holdings
-description: Ask about, read, save, and correct the user's private Maple-Syrup holdings.
+description: Use for Maple-Syrup setup and requests to track, list, save, or correct the user's private investments.
 ---
 
 When the user starts Syrup onboarding, ask which investments they own. Ask
@@ -8,9 +8,13 @@ only for details needed to uniquely identify an instrument, such as its listing,
 share class or currency. Sizes are optional. Leave an ambiguous instrument
 pending until the user clarifies it. Keep quantities and statements private.
 
-Use `python3` with the file `scripts/holdings.py` beside this skill. Run
-`read` first to get existing holdings and their revision. To save, pass the
-whole updated holdings document through standard input with
+Run the tool from the installed skill directory. In the approved Maple
+Sandbox, run `python3 /approved-skills/skills/holdings/scripts/holdings.py read`
+to get existing holdings and their revision. If the skill is installed at
+another path, use the absolute path to `scripts/holdings.py` relative to the
+loaded `SKILL.md`. The script lives in the installed skill, outside the
+current workspace. Use that same script path to pass the whole updated
+holdings document through standard input with
 `save --expected REVISION --request-id MESSAGE_ID`. Use `none` when no
 revision exists. Use the current Maple request's ID and keep it private.
 Preserve unrelated entries. A clear request to save an identified holding
