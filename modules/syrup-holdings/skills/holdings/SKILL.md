@@ -3,34 +3,56 @@ name: holdings
 description: Use for Maple-Syrup setup and requests to track, list, save, or correct the user's private investments.
 ---
 
-When the user starts Syrup onboarding, ask which investments they own. Ask
-only for details needed to uniquely identify an instrument, such as its listing,
-share class or currency. Sizes are optional. Leave an ambiguous instrument
-pending until the user clarifies it. Keep quantities and statements private.
+## Set up or read a portfolio
 
-Run the tool from the installed skill directory. In the approved Maple
-Sandbox, run `python3 /approved-skills/skills/holdings/scripts/holdings.py read`
-to get existing holdings and their revision. If the skill is installed at
-another path, use the absolute path to `scripts/holdings.py` relative to the
-loaded `SKILL.md`. The script lives in the installed skill, outside the
-current workspace. Use that same script path to pass the whole updated
-holdings document through standard input with
-`save --expected REVISION --request-id MESSAGE_ID`. Use `none` when no
-revision exists. Use the current Maple request's ID and keep it private.
-Preserve unrelated entries. A clear request to save an identified holding
-needs no second confirmation.
+Read the current Syrup portfolio first. In Maple's Sandbox, use the installed
+script at `/approved-skills/skills/holdings/scripts/holdings.py`. If the skill is
+installed elsewhere, find `scripts/holdings.py` next to this file.
 
-The document has schema `holdings/v1` and a `holdings` array. Each entry
-includes `exchange` (ISO market identifier), `symbol` (exact listing),
-`currency` (ISO currency) and `as_of` (YYYY-MM-DD as stated or observed).
-Add optional `units` or `weight_percent` as decimal strings when the user
-provides them. The tool derives the instrument ID. Do not guess sizes.
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py read
+```
 
-Only say a holding was saved after the tool confirms and reads back the
-committed document. If the snapshot changed, reread and explain the conflict.
-Confirm the saved investment and any size the user gave in plain language.
-If another listing still needs clarification, ask for the missing detail.
-Keep Git revisions, request IDs, paths, tool output, and storage details
-out of the reply.
-Keep this personal file in the private repository supplied by the tool.
-Shared workspace publication and backups must never include the holdings.
+If the user asks how to get started and the portfolio is empty, ask which
+investments they own. Ask only for details needed to identify an instrument,
+such as its listing, share class or currency. Sizes are optional. Wait for the
+user's reply before creating holdings. Prior chats and other workspace files
+can be useful background. Use the Syrup read result to determine what Syrup
+already tracks, and use the user's current request to decide what to add.
+
+## Save the holdings the user provides
+
+An ordinary reply giving identifiable holdings during onboarding is enough
+to save them. Keep ambiguous holdings pending and ask a focused question
+about them. Preserve existing positions that the user did not change.
+
+Pass the entire updated `holdings/v1` document through standard input. Each
+position includes `exchange` (ISO market identifier), `symbol` (exact listing),
+`currency` (ISO currency), and `as_of` (YYYY-MM-DD as stated or observed).
+Include `units` or `weight_percent` as decimal strings when the user gives a
+size. The tool derives the instrument ID.
+
+This is a fictional example for an empty portfolio. Substitute the user's
+holdings and current request ID. For an existing portfolio use the revision
+from `read` instead of `none` and include its unchanged holdings.
+
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py save --expected none --request-id u-0001 <<'JSON'
+{
+  "schema": "holdings/v1",
+  "holdings": [
+    {"exchange": "XNAS", "symbol": "EXAMPLE", "currency": "USD", "as_of": "2026-01-02", "units": "2.5"}
+  ]
+}
+JSON
+```
+
+Read the Syrup portfolio again after saving. Confirm only the investments
+and sizes visible in that saved portfolio. If the revision changed, reread
+before deciding how to apply the user's update. If Syrup storage is unavailable,
+Maple can still use its ordinary private workspace storage. Describe what was
+saved and whether Syrup can see it yet.
+
+Use plain language. Keep paths, Git revisions and request IDs in the internal
+record unless the user asks. Keep personal holdings private and outside shared
+publication or shared backups.
