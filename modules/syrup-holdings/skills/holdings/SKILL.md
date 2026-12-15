@@ -5,17 +5,11 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 ## Record the holdings from one request
 
-When the user gives investments to track, make `record` your first holdings
-command, including when a company name could mean several listings. It checks
-names before writing. If it returns `needs_clarification`, say only the
-returned question and wait. The question asks what the user already owns.
-Run `record` once, with one JSON array containing every new holding in the
-request. Use `symbol` when the user supplied or confirmed a ticker. For a
-company name alone, use `company`. You can include the name alongside a supplied
-ticker. Supply the stated exchange and currency
-when known. Include `units` or `weight_percent` as decimal strings when given.
-Include `as_of` if the user supplied a date. Use only facts the user gave or
-confirmed when selecting a listing.
+For a request to save holdings, run `record` before replying, including when
+the user gives only a company name. Send one JSON array with every new holding.
+Pass an unconfirmed company name as `company` and a user-supplied or confirmed
+ticker as `symbol`. Include the supplied exchange, currency, and date when
+known. Use decimal strings for `units` and `weight_percent`.
 
 ```sh
 python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 <<'JSON'
@@ -23,10 +17,11 @@ python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id
 JSON
 ```
 
-Pass the JSON on standard input using the example above. The command checks
-company names against the public SEC listing index without sending user details.
-If it returns `needs_clarification`, it made no commit. Carry forward the sizes
-and other details the user already provided when retrying after clarification.
+The command checks the public SEC listing index without sending user details.
+On `needs_clarification`, relay the returned question and wait. It has left the
+portfolio unchanged. If the lookup is unavailable, ask which ticker or listing
+the user owns, without suggesting choices. Carry forward the details already
+provided when the user clarifies.
 
 `record` adds the identified holdings together and verifies the saved portfolio.
 Confirm the holdings and sizes in its saved result. If Syrup storage is
