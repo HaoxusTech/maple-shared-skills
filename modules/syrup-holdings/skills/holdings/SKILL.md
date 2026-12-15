@@ -20,10 +20,10 @@ python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id
 ```
 
 The command checks the public SEC listing index without sending user details.
-On `needs_clarification`, relay the returned question and wait. It has left the
-portfolio unchanged. If the lookup is unavailable, ask which ticker or listing
-the user owns, without suggesting choices. Carry forward the details already
-provided when the user clarifies.
+On `needs_clarification`, use the returned question verbatim and wait. The tool
+left the portfolio unchanged. If the lookup is unavailable, ask which ticker
+or listing the user owns, without suggesting choices. Carry forward the
+details already provided when the user clarifies.
 
 `record` adds the identified holdings together and verifies the saved portfolio.
 Confirm the holdings and sizes in its saved result. If the user asked you to

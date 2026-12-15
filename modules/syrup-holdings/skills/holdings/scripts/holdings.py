@@ -279,6 +279,18 @@ def listing_question(company, candidates):
     return question
 
 
+def explicitly_stated_symbol(symbol, quote):
+    symbol = re.escape(symbol.strip().upper())
+    token_end = r'(?![\w-]|\.[\w])'
+    if re.search(rf'(?:\$|\bticker\s+(?:symbol\s+|is\s+)?){symbol}{token_end}', quote, re.IGNORECASE):
+        return True
+    for match in re.finditer(rf'(?<![\w.-]){symbol}{token_end}', quote):
+        following_word = re.match(r'\s+([\w]+)', quote[match.end():])
+        if following_word is None or following_word[1].lower() not in COMPANY_SUFFIXES:
+            return True
+    return False
+
+
 def record_holdings(repository, positions, *, request_id):
     """Resolve the user's investment descriptions before making any Git update."""
     if not isinstance(positions, list) or not positions:
@@ -312,9 +324,7 @@ def record_holdings(repository, positions, *, request_id):
                 continue
             holding.update(matching[0])
         else:
-            symbol = holding['symbol'].strip()
-            flags = re.IGNORECASE if len(symbol) > 2 else 0
-            if not re.search(rf'(?<![\w.-]){re.escape(symbol)}(?![\w-]|\.[\w])', stated_in, flags):
+            if not explicitly_stated_symbol(holding['symbol'], stated_in):
                 questions.append('Which ticker does your account show for the holding you want to save?')
                 continue
         if 'exchange' not in holding:
