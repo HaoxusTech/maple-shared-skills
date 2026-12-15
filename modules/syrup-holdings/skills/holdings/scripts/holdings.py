@@ -17,6 +17,8 @@ PRIVATE_REPOSITORY=Path('/home/maple/syrup/holdings.git')
 REF='refs/heads/main'
 FILENAME='holdings.json'
 SCHEMA='holdings/v1'
+SEC_LISTINGS_URL = 'https://www.sec.gov/files/company_tickers_exchange.json'
+COMPANY_SUFFIXES = {'co', 'company', 'corp', 'corporation', 'inc', 'incorporated', 'llc', 'ltd', 'limited', 'plc'}
 # ISO 10383 operating market identifiers for the supported exchange names.
 EXCHANGE_NAMES = {
     'nasdaq': 'XNAS',
@@ -69,6 +71,10 @@ def positive_decimal(value, *, limit=None):
     return text.rstrip('0').rstrip('.') if '.' in text else text
 
 
+def market_id(exchange):
+    return EXCHANGE_NAMES.get(' '.join(exchange.casefold().split()), exchange)
+
+
 def canonicalize(document):
     if (not isinstance(document,dict) or set(document)!={'schema','holdings'}
             or document['schema']!=SCHEMA or not isinstance(document['holdings'],list)):
@@ -82,7 +88,7 @@ def canonicalize(document):
             raise HoldingsError('Each holding needs an exchange, symbol, currency and as-of date.')
         exchange,symbol,currency,as_of=(entry[key] for key in ('exchange','symbol','currency','as_of'))
         if 'instrument_id' not in entry:
-            exchange = EXCHANGE_NAMES.get(' '.join(exchange.casefold().split()), exchange)
+            exchange = market_id(exchange)
         if (not re.fullmatch(r'[A-Z0-9]{4}',exchange)
                 or not re.fullmatch(r'[A-Z0-9][A-Z0-9./-]{0,23}',symbol)
                 or not re.fullmatch(r'[A-Z]{3}',currency)):
@@ -214,23 +220,121 @@ def set_size(repository, instrument, size, *, request_id):
 
 def add_holding(repository, holding, *, request_id):
     """Add a known listing while leaving existing positions intact."""
-    candidate = {**holding}
-    candidate.setdefault('as_of', date.today().isoformat())
-    row = canonicalize({'schema': SCHEMA, 'holdings': [candidate]})['holdings'][0]
+    return add_holdings(repository, [holding], request_id=request_id)
+
+
+def add_holdings(repository, holdings, *, request_id):
+    """Add the identified holdings from one request in one Git update."""
     revision, document = read_holdings(repository)
-    existing = next((item for item in document['holdings']
-                     if item['instrument_id'] == row['instrument_id']), None)
-    if existing is None:
-        document['holdings'].append(row)
-    elif any(existing.get(key) != row[key] for key in holding):
-        raise HoldingsError('That listing is already saved with different details. Read it before making a correction.')
+    positions = {row['instrument_id']: row for row in document['holdings']}
+    for holding in holdings:
+        candidate = {'as_of': date.today().isoformat(), **holding}
+        row = canonicalize({'schema': SCHEMA, 'holdings': [candidate]})['holdings'][0]
+        existing = positions.get(row['instrument_id'])
+        if existing is None:
+            positions[row['instrument_id']] = row
+        elif any(existing.get(key) != row[key] for key in holding):
+            raise HoldingsError('That listing is already saved with different details. Read it before making a correction.')
+    document['holdings'] = list(positions.values())
     return save_holdings(repository, document, expected_revision=revision, request_id=request_id)
+
+
+def company_key(name):
+    words = re.findall(r'[^\W_]+', name.casefold())
+    while words and words[-1] in COMPANY_SUFFIXES:
+        words.pop()
+    return tuple(words)
+
+
+def sec_listings():
+    try:
+        response = subprocess.run(
+            ['maple-web', 'fetch', SEC_LISTINGS_URL], capture_output=True, check=True, timeout=25,
+        )
+        catalog = json.loads(response.stdout)
+        fields = ('cik', 'name', 'ticker', 'exchange')
+        if set(catalog['fields']) != set(fields) or len(catalog['fields']) != len(fields):
+            raise ValueError('Unexpected SEC listing fields')
+        rows = [dict(zip(catalog['fields'], row, strict=True)) for row in catalog['data']]
+        if any(not isinstance(row['name'], str) or not isinstance(row['ticker'], str)
+               or row['exchange'] is not None and not isinstance(row['exchange'], str) for row in rows):
+            raise ValueError('Invalid SEC listing')
+        return rows
+    except (AttributeError, KeyError, OSError, subprocess.SubprocessError, TypeError, ValueError):
+        raise HoldingsError('The public listing lookup was unavailable. Ask the user which listing they own.') from None
+
+
+def company_listings(name, catalog):
+    """Find exact company-name matches locally in the public listing index."""
+    key = company_key(name)
+    if not key:
+        raise HoldingsError('Provide the company name to look up.')
+    issuers = {row['cik'] for row in catalog if company_key(row['name']) == key}
+    pairs = {(row['ticker'], row['exchange']) for row in catalog if row['cik'] in issuers}
+    return [{'symbol': ticker, 'exchange': exchange}
+            for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
+
+
+def listing_question(company, candidates):
+    question = f'Which ticker does your account show for {company}?'
+    if 1 < len(candidates) <= 5:
+        choices = [f"{item['symbol']} ({item['exchange']})" if item['exchange'] else item['symbol']
+                   for item in candidates]
+        question += ' I found ' + ', '.join(choices) + '.'
+    return question
+
+
+def record_holdings(repository, positions, *, request_id):
+    """Resolve the user's investment descriptions before making any Git update."""
+    if not isinstance(positions, list) or not positions:
+        raise HoldingsError('Provide the holdings from the request as a nonempty JSON array.')
+    allowed = {'company', 'symbol', 'exchange', 'currency', 'units', 'weight_percent', 'as_of'}
+    holdings = []
+    questions = []
+    catalog = None
+    for position in positions:
+        if (not isinstance(position, dict) or set(position)-allowed
+                or not {'company', 'symbol'} & set(position)
+                or not all(isinstance(value, str) and value.strip() for value in position.values())):
+            raise HoldingsError('Provide either a company name or the stated ticker for each holding.')
+        holding = dict(position)
+        company = holding.pop('company', None)
+        if company is not None and 'symbol' not in holding:
+            if catalog is None:
+                catalog = sec_listings()
+            candidates = company_listings(company, catalog)
+            matching = [item for item in candidates if item['exchange'] is not None]
+            if 'exchange' in holding:
+                expected_market = market_id(holding['exchange'])
+                matching = [item for item in matching if market_id(item['exchange']) == expected_market]
+            if len(matching) != 1 or 'exchange' not in holding and len(candidates) != 1:
+                questions.append(listing_question(company, candidates))
+                continue
+            holding.update(matching[0])
+        if 'exchange' not in holding:
+            questions.append(f"Which exchange does your account show for {holding['symbol']}?")
+            continue
+        if 'currency' not in holding:
+            exchange = market_id(holding['exchange'])
+            if exchange not in EXCHANGE_NAMES.values():
+                questions.append(f"Which currency does your account show for {holding['symbol']}?")
+                continue
+            holding['currency'] = 'USD'
+        holdings.append(holding)
+    if questions:
+        return {'needs_clarification': questions}
+    revision, document, changed = add_holdings(repository, holdings, request_id=request_id)
+    return {'revision': revision, 'document': document, 'changed': changed}
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='operation',required=True)
     commands.add_parser('read')
+    lookup = commands.add_parser('lookup-company', help='Look up a company’s listings without saving a holding')
+    lookup.add_argument('name')
+    record = commands.add_parser('record', help='Record all holdings from one request')
+    record.add_argument('--request-id', required=True)
     save=commands.add_parser('save')
     save.add_argument('--expected',required=True)
     save.add_argument('--request-id',required=True)
@@ -251,7 +355,12 @@ def main():
     update.add_argument('--request-id',required=True)
     args=parser.parse_args()
     try:
-        if args.operation=='read':
+        if args.operation == 'lookup-company':
+            outcome = {'source': SEC_LISTINGS_URL, 'listings': company_listings(args.name, sec_listings())}
+        elif args.operation == 'record':
+            outcome = record_holdings(PRIVATE_REPOSITORY, decode(sys.stdin.buffer.read(MAX_DOCUMENT+1)),
+                                      request_id=args.request_id)
+        elif args.operation=='read':
             revision,document=read_holdings(PRIVATE_REPOSITORY)
             outcome={'revision':revision,'document':document}
         else:
