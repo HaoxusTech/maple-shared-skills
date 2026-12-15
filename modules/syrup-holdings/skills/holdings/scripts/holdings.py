@@ -319,10 +319,13 @@ def record_holdings(repository, positions, *, request_id):
             if 'exchange' in holding:
                 expected_market = market_id(holding['exchange'])
                 matching = [item for item in matching if market_id(item['exchange']) == expected_market]
-            if len(matching) != 1 or 'exchange' not in holding and len(candidates) != 1:
+            proposed_symbol = holding.get('symbol')
+            confirmed_symbol = proposed_symbol is not None and explicitly_stated_symbol(proposed_symbol, stated_in)
+            if confirmed_symbol:
+                matching = [item for item in matching if item['symbol'] == proposed_symbol.strip().upper()]
+            if len(matching) != 1 or (not confirmed_symbol and 'exchange' not in holding and len(candidates) != 1):
                 questions.append(listing_question(company, candidates))
                 continue
-            proposed_symbol = holding.get('symbol')
             if proposed_symbol and proposed_symbol.strip().upper() != matching[0]['symbol']:
                 questions.append(listing_question(company, candidates))
                 continue

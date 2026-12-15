@@ -25,6 +25,12 @@ left the portfolio unchanged. If the lookup is unavailable, ask which ticker
 or listing the user owns, without suggesting choices. Carry forward the
 details already provided when the user clarifies.
 
+When the user answers the ticker question, submit the whole batch again with
+the new message ID. For a reply like “Use EXAMPLE on Nasdaq for Example
+Company”, send `symbol: EXAMPLE` and `stated_in: Use EXAMPLE on Nasdaq` for the
+resolved entry. Keep the original quantities, other holdings and their
+ticker quotes. A company name alone would ask the same question again.
+
 `record` adds the identified holdings together and verifies the saved portfolio.
 Confirm the holdings and sizes in its saved result. If the user asked you to
 update their Syrup portfolio and the tool could not save, say the update is
