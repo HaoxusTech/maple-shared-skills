@@ -193,6 +193,17 @@ def save_holdings(repository, document, *, expected_revision, request_id):
     return commit,read_revision(repository,commit),True
 
 
+def set_size(repository, instrument, size, *, request_id):
+    """Correct a single known listing without replacing the portfolio."""
+    revision, document = read_holdings(repository)
+    holding = next((row for row in document['holdings']
+                    if row['instrument_id'] == instrument), None)
+    if holding is None:
+        raise HoldingsError('That exact listing is not in your saved holdings.')
+    holding.update(size)
+    return save_holdings(repository, document, expected_revision=revision, request_id=request_id)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='operation',required=True)
@@ -200,15 +211,27 @@ def main():
     save=commands.add_parser('save')
     save.add_argument('--expected',required=True)
     save.add_argument('--request-id',required=True)
+    update=commands.add_parser('set-size', help='Correct the size of one saved listing')
+    update.add_argument('instrument', help='Exact saved listing, for example XNAS:EXAMPLE')
+    size=update.add_mutually_exclusive_group(required=True)
+    size.add_argument('--units')
+    size.add_argument('--weight-percent')
+    update.add_argument('--request-id',required=True)
     args=parser.parse_args()
     try:
         if args.operation=='read':
             revision,document=read_holdings(PRIVATE_REPOSITORY)
             outcome={'revision':revision,'document':document}
         else:
-            expected=None if args.expected=='none' else args.expected
-            revision,document,changed=save_holdings(PRIVATE_REPOSITORY,
-                decode(sys.stdin.buffer.read(MAX_DOCUMENT+1)),expected_revision=expected,request_id=args.request_id)
+            if args.operation=='set-size':
+                new_size=({'units':args.units} if args.units is not None
+                          else {'weight_percent':args.weight_percent})
+                revision,document,changed=set_size(PRIVATE_REPOSITORY,args.instrument,new_size,
+                                                   request_id=args.request_id)
+            else:
+                expected=None if args.expected=='none' else args.expected
+                revision,document,changed=save_holdings(PRIVATE_REPOSITORY,
+                    decode(sys.stdin.buffer.read(MAX_DOCUMENT+1)),expected_revision=expected,request_id=args.request_id)
             outcome={'revision':revision,'document':document,'changed':changed}
     except (HoldingsError,OSError) as error:
         message=str(error) if isinstance(error,HoldingsError) else 'The private holdings operation was unavailable.'
