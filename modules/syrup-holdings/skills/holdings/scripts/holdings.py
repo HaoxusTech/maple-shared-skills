@@ -212,6 +212,21 @@ def set_size(repository, instrument, size, *, request_id):
     return save_holdings(repository, document, expected_revision=revision, request_id=request_id)
 
 
+def add_holding(repository, holding, *, request_id):
+    """Add a known listing while leaving existing positions intact."""
+    candidate = {**holding}
+    candidate.setdefault('as_of', date.today().isoformat())
+    row = canonicalize({'schema': SCHEMA, 'holdings': [candidate]})['holdings'][0]
+    revision, document = read_holdings(repository)
+    existing = next((item for item in document['holdings']
+                     if item['instrument_id'] == row['instrument_id']), None)
+    if existing is None:
+        document['holdings'].append(row)
+    elif any(existing.get(key) != row[key] for key in holding):
+        raise HoldingsError('That listing is already saved with different details. Read it before making a correction.')
+    return save_holdings(repository, document, expected_revision=revision, request_id=request_id)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='operation',required=True)
@@ -219,6 +234,15 @@ def main():
     save=commands.add_parser('save')
     save.add_argument('--expected',required=True)
     save.add_argument('--request-id',required=True)
+    add = commands.add_parser('add', help='Save one identified holding')
+    add.add_argument('symbol')
+    add.add_argument('--exchange', required=True, help='Exchange name or ISO market identifier')
+    add.add_argument('--currency', required=True)
+    add.add_argument('--as-of')
+    add_size = add.add_mutually_exclusive_group()
+    add_size.add_argument('--units')
+    add_size.add_argument('--weight-percent')
+    add.add_argument('--request-id', required=True)
     update=commands.add_parser('set-size', help='Correct the size of one saved listing')
     update.add_argument('instrument', help='Exact saved listing, for example XNAS:EXAMPLE')
     size=update.add_mutually_exclusive_group(required=True)
@@ -231,11 +255,20 @@ def main():
             revision,document=read_holdings(PRIVATE_REPOSITORY)
             outcome={'revision':revision,'document':document}
         else:
-            if args.operation=='set-size':
-                new_size=({'units':args.units} if args.units is not None
-                          else {'weight_percent':args.weight_percent})
-                revision,document,changed=set_size(PRIVATE_REPOSITORY,args.instrument,new_size,
-                                                   request_id=args.request_id)
+            if args.operation in ('add', 'set-size'):
+                size = {}
+                if args.units is not None:
+                    size['units'] = args.units
+                if args.weight_percent is not None:
+                    size['weight_percent'] = args.weight_percent
+                if args.operation == 'add':
+                    holding = {'exchange': args.exchange, 'symbol': args.symbol, 'currency': args.currency, **size}
+                    if args.as_of is not None:
+                        holding['as_of'] = args.as_of
+                    revision, document, changed = add_holding(PRIVATE_REPOSITORY, holding, request_id=args.request_id)
+                else:
+                    revision, document, changed = set_size(PRIVATE_REPOSITORY, args.instrument, size,
+                                                           request_id=args.request_id)
             else:
                 expected=None if args.expected=='none' else args.expected
                 revision,document,changed=save_holdings(PRIVATE_REPOSITORY,
