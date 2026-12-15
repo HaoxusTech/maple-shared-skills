@@ -48,7 +48,13 @@ An ordinary reply giving identifiable holdings during onboarding is enough
 to save them. Keep ambiguous holdings pending and ask a focused question
 about them. Preserve existing positions that the user did not change.
 
-Pass the entire updated `holdings/v1` document through standard input. Each
+For one new holding, call `holdings.py add <symbol> --exchange <exchange>
+--currency <currency> --request-id <request-id>`. Use the exchange the user
+named. Pass `--units <number>` or `--weight-percent <number>` whenever
+the user provides a size. Use `--as-of` if the user supplied a date.
+The command reads the current revision and adds only that listing.
+
+For multiple changes, pass the entire updated `holdings/v1` document through standard input. Each
 position includes `exchange`, `symbol` (exact listing), `currency` (ISO
 currency), and `as_of` (YYYY-MM-DD as stated or observed). For a new holding,
 pass NYSE, New York Stock Exchange, or Nasdaq exactly as the user named it.
