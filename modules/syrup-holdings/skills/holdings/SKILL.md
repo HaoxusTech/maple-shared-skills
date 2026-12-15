@@ -28,6 +28,9 @@ provides them. The tool derives the instrument ID. Do not guess sizes.
 
 Only say a holding was saved after the tool confirms and reads back the
 committed document. If the snapshot changed, reread and explain the conflict.
-Keep the answer short and omit internal identifiers and storage details.
+Confirm the saved investment and any size the user gave in plain language.
+If another listing still needs clarification, ask for the missing detail.
+Keep Git revisions, request IDs, paths, tool output, and storage details
+out of the reply.
 Keep this personal file in the private repository supplied by the tool.
 Shared workspace publication and backups must never include the holdings.
