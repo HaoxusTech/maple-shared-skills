@@ -5,11 +5,17 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 ## Confirm the listing before a write
 
-If the user's words could identify multiple listings or share classes, ask which
-one they own and stop for their reply before writing that holding. A company
-name alone does not choose between its Class A and Class C shares. Keep the
-holding pending in every storage location until it is clear which one they
-mean. If they already gave an unambiguous listing, proceed directly.
+If the user supplies enough information to identify one listing, proceed
+directly. For a company name alone, use a matching saved holding if the user is
+referring to that holding. Otherwise, check an issuer or exchange listing, or
+the issuer's latest filing, using `maple-web` when available. Search with the
+company name only. If a reliable source establishes a single match, proceed.
+If there are several matches, ask which ticker, share class or exchange they
+own. If you cannot verify a match, ask for the ticker or the name as shown in
+their account. Keep that holding pending until the user replies. Never save a
+ticker you inferred from a company name alone without checking it, even if it
+seems familiar. This applies to both Syrup and ordinary private workspace saves.
+Use the confirmed listing and carry forward the size the user already gave.
 
 ## Set up or read a portfolio
 
