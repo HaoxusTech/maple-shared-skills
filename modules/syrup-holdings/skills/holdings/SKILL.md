@@ -8,9 +8,9 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 For a request to save holdings, run `record` before replying, including when
 the user gives only a company name. Send one JSON array with every new holding.
 Use `company` for a company name alone, even if you think you know its ticker.
-If the user supplied or confirmed a ticker, use `symbol` and put the exact
-phrase from the user's message containing that ticker in `stated_in`. The tool
-uses the quote to check the input and discards it before saving. Include the
+If the user supplied or confirmed a ticker, use `symbol` and include the user’s
+stated ticker in `stated_in`. The tool uses it to check the input and discards
+it before saving. Include the
 supplied exchange, currency, and date when known. Use decimal strings for
 `units` and `weight_percent`.
 
@@ -25,11 +25,11 @@ left the portfolio unchanged. If the lookup is unavailable, ask which ticker
 or listing the user owns, without suggesting choices. Carry forward the
 details already provided when the user clarifies.
 
-When the user answers the ticker question, submit the whole batch again with
-the new message ID. For a reply like “Use EXAMPLE on Nasdaq for Example
-Company”, send `symbol: EXAMPLE` and `stated_in: Use EXAMPLE on Nasdaq` for the
-resolved entry. Keep the original quantities, other holdings and their
-ticker quotes. A company name alone would ask the same question again.
+When the user answers the ticker question, use that ticker and finish saving
+the requested holdings. For “Use EXAMPLE on Nasdaq for Example Company”,
+send `symbol: EXAMPLE` and `stated_in: EXAMPLE on Nasdaq` for the resolved
+entry. Keep the original quantities and other holdings. Confirm what is saved
+in plain language.
 
 `record` adds the identified holdings together and verifies the saved portfolio.
 Confirm the holdings and sizes in its saved result. If the user asked you to
