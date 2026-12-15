@@ -3,38 +3,31 @@ name: holdings
 description: Use for Maple-Syrup setup and requests to track, list, save, or correct the user's private investments.
 ---
 
-## Record the holdings from one request
+## Save holdings
 
-For a request to save holdings, run `record` before replying, including when
-the user gives only a company name. Send one JSON array with every new holding.
-Use `company` for a company name alone, even if you think you know its ticker.
-If the user supplied or confirmed a ticker, use `symbol` and include the user’s
-stated ticker in `stated_in`. The tool uses it to check the input and discards
-it before saving. Include the
-supplied exchange, currency, and date when known. Use decimal strings for
-`units` and `weight_percent`.
+Use `record` to save identified holdings. For an entry given only as a company
+name, send `company` and let the tool check the public SEC listing index. If it
+returns `needs_clarification`, ask the tool's question. If lookup is unavailable,
+ask which listing the user owns without suggesting unverified choices.
+
+When the user answers, use the ticker from their **latest answer**. Use the
+earlier messages for the quantity and other details. If the user gives the
+ticker and exchange, send `symbol`, `exchange` and the stated ticker in
+`stated_in`. For “Use EXAMPLE on Nasdaq for Example Company”, the ticker
+evidence can be just `EXAMPLE`. Use the ticker entry below without a
+`company` field. There is no need to look up the company again.
 
 ```sh
 python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 \
-  '[{"company":"Company name","units":"2.5"},{"symbol":"FABRICATED","stated_in":"4.25 FABRICATED shares","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
+  '[{"symbol":"EXAMPLE","stated_in":"EXAMPLE","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
 ```
 
-The command checks the public SEC listing index without sending user details.
-On `needs_clarification`, use the returned question verbatim and wait. The tool
-left the portfolio unchanged. If the lookup is unavailable, ask which ticker
-or listing the user owns, without suggesting choices. Carry forward the
-details already provided when the user clarifies.
-
-When the user answers the ticker question, use that ticker and finish saving
-the requested holdings. For “Use EXAMPLE on Nasdaq for Example Company”,
-send `symbol: EXAMPLE` and `stated_in: EXAMPLE on Nasdaq` for the resolved
-entry. Keep the original quantities and other holdings. Confirm what is saved
-in plain language.
-
-`record` adds the identified holdings together and verifies the saved portfolio.
-Confirm the holdings and sizes in its saved result. If the user asked you to
-update their Syrup portfolio and the tool could not save, say the update is
-pending. Use another private file when the user asks for a separate record.
+Use the current request ID and the user's exchange, currency and date when
+known. Use decimal strings for `units` or `weight_percent`. You can save
+identified holdings together or separately while waiting on an unclear entry.
+Verify what was saved and confirm it in plain language. Say which holdings
+are still pending if the requested update could only be completed in part.
+Use another private file when the user asks for a separate record.
 
 ## Set up or read a portfolio
 
