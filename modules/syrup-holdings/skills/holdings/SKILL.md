@@ -20,11 +20,13 @@ python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id
 JSON
 ```
 
-The command checks company names against the public SEC listing index without
-sending user details. If it returns `needs_clarification`, it made no commit.
-Ask one question using the returned tickers and exchanges, or ask for the
-listing shown in the user's account if none matched. Carry forward the sizes
-and other details they already provided when retrying after clarification.
+Pass the JSON on standard input using the example above. The command checks
+company names against the public SEC listing index without sending user details.
+If it returns `needs_clarification`, it made no commit. When it supplies a
+`question`, send that question as written. The listing index supplies ticker
+and exchange, so keep the question to those fields. If the output lists a
+missing detail, ask for that detail. Carry forward the sizes and other details
+the user already provided when retrying after clarification.
 
 `record` adds the identified holdings together and verifies the saved portfolio.
 Confirm the holdings and sizes in its saved result. If Syrup storage is

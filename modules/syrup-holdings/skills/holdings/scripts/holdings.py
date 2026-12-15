@@ -275,6 +275,15 @@ def company_listings(name, catalog):
             for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
 
 
+def listing_question(company, candidates):
+    question = f'Which ticker does your account show for {company}?'
+    if 1 < len(candidates) <= 5:
+        choices = [f"{item['symbol']} ({item['exchange']})" if item['exchange'] else item['symbol']
+                   for item in candidates]
+        question += ' I found ' + ', '.join(choices) + '.'
+    return {'company': company, 'listings': candidates, 'question': question}
+
+
 def record_holdings(repository, positions, *, request_id):
     """Resolve the user's investment descriptions before making any Git update."""
     if not isinstance(positions, list) or not positions:
@@ -299,7 +308,7 @@ def record_holdings(repository, positions, *, request_id):
                 expected_market = market_id(holding['exchange'])
                 matching = [item for item in matching if market_id(item['exchange']) == expected_market]
             if len(matching) != 1 or 'exchange' not in holding and len(candidates) != 1:
-                questions.append({'company': company, 'listings': candidates})
+                questions.append(listing_question(company, candidates))
                 continue
             holding.update(matching[0])
         if 'exchange' not in holding:
