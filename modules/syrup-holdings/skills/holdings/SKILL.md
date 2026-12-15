@@ -3,6 +3,14 @@ name: holdings
 description: Use for Maple-Syrup setup and requests to track, list, save, or correct the user's private investments.
 ---
 
+## Confirm the listing before a write
+
+If the user's words could identify multiple listings or share classes, ask which
+one they own and stop for their reply before writing that holding. A company
+name alone does not choose between its Class A and Class C shares. Keep the
+holding pending in every storage location until it is clear which one they
+mean. If they already gave an unambiguous listing, proceed directly.
+
 ## Set up or read a portfolio
 
 Read the current Syrup portfolio first. In Maple's Sandbox, use the installed
