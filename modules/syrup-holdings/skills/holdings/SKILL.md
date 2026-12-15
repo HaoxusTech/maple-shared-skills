@@ -20,6 +20,20 @@ user's reply before creating holdings. Prior chats and other workspace files
 can be useful background. Use the Syrup read result to determine what Syrup
 already tracks, and use the user's current request to decide what to add.
 
+## Correct the size of a saved holding
+
+Read the saved portfolio and match the user's investment to one exact instrument
+ID. Use the installed script directly:
+
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py set-size XNAS:EXAMPLE --units 4.5 --request-id u-0001
+```
+
+Substitute the saved instrument ID, corrected size and current request ID.
+Use `--weight-percent` to correct a weight. The command uses the current Git
+revision and leaves every other entry as it was. If the user could mean more
+than one listing, ask which one. Confirm the new size only after a successful readback.
+
 ## Save the holdings the user provides
 
 An ordinary reply giving identifiable holdings during onboarding is enough
