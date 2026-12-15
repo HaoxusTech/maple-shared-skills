@@ -280,13 +280,17 @@ def listing_question(company, candidates):
 
 
 def explicitly_stated_symbol(symbol, quote):
-    symbol = re.escape(symbol.strip().upper())
-    token_end = r'(?![\w-]|\.[\w])'
-    if re.search(rf'(?:\$|\bticker\s+(?:symbol\s+|is\s+)?){symbol}{token_end}', quote, re.IGNORECASE):
-        return True
-    for match in re.finditer(rf'(?<![\w.-]){symbol}{token_end}', quote):
-        following_word = re.match(r'\s+([\w]+)', quote[match.end():])
-        if following_word is None or following_word[1].lower() not in COMPANY_SUFFIXES:
+    symbol = symbol.strip().upper()
+    ticker = re.compile(
+        rf'(?<![\w.-])(?P<marker>\$|ticker\s+(?:symbol\s+|is\s+)?)?'
+        rf'(?P<symbol>{re.escape(symbol)})(?![\w-]|\.[\w])',
+        re.IGNORECASE,
+    )
+    for match in ticker.finditer(quote):
+        if match['marker'] is None and match['symbol'] != symbol:
+            continue
+        following_word = re.search(r'[a-z0-9]+', quote[match.end():].lower())
+        if following_word is None or following_word[0] not in COMPANY_SUFFIXES:
             return True
     return False
 
