@@ -5,11 +5,23 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 ## Confirm the listing before a write
 
-If the user's words could identify multiple listings or share classes, ask which
-one they own and stop for their reply before writing that holding. A company
-name alone does not choose between its Class A and Class C shares. Keep the
-holding pending in every storage location until it is clear which one they
-mean. If they already gave an unambiguous listing, proceed directly.
+An exact listing the user supplied, or an exact saved holding they refer to,
+can be used right away. For a new company-name-only holding, run the lookup
+with the company name before any save:
+
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company 'Company name'
+```
+
+The lookup checks the public SEC listing index and sends no user details.
+Proceed when one listing matches the holding the user describes. If it
+returns several, give the tickers and exchanges exactly as returned. Ask which
+ticker they own and wait for their reply. Include a share-class label only if
+you verified that label in an issuer filing. If the tool
+is unavailable or returns no match, ask for the ticker or share class shown
+in their account. Keep the holding pending in any workspace until identified.
+Use only verified tickers and exchanges in the question. Carry forward the
+size the user already gave.
 
 ## Set up or read a portfolio
 
@@ -47,6 +59,9 @@ than one listing, ask which one. Confirm the new size only after a successful re
 An ordinary reply giving identifiable holdings during onboarding is enough
 to save them. Keep ambiguous holdings pending and ask a focused question
 about them. Preserve existing positions that the user did not change.
+
+If one message supplies several identified holdings, save them together with
+one `save` command and one commit. Use `add` when adding just one holding.
 
 For one new holding, call `holdings.py add <symbol> --exchange <exchange>
 --currency <currency> --request-id <request-id>`. Use the exchange the user

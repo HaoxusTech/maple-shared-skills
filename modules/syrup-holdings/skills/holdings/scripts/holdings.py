@@ -17,6 +17,8 @@ PRIVATE_REPOSITORY=Path('/home/maple/syrup/holdings.git')
 REF='refs/heads/main'
 FILENAME='holdings.json'
 SCHEMA='holdings/v1'
+SEC_LISTINGS_URL = 'https://www.sec.gov/files/company_tickers_exchange.json'
+COMPANY_SUFFIXES = {'co', 'company', 'corp', 'corporation', 'inc', 'incorporated', 'llc', 'ltd', 'limited', 'plc'}
 # ISO 10383 operating market identifiers for the supported exchange names.
 EXCHANGE_NAMES = {
     'nasdaq': 'XNAS',
@@ -227,10 +229,42 @@ def add_holding(repository, holding, *, request_id):
     return save_holdings(repository, document, expected_revision=revision, request_id=request_id)
 
 
+def company_key(name):
+    words = re.findall(r'[^\W_]+', name.casefold())
+    while words and words[-1] in COMPANY_SUFFIXES:
+        words.pop()
+    return tuple(words)
+
+
+def lookup_company(name):
+    """Find exact company-name matches locally in the public SEC listing index."""
+    key = company_key(name)
+    if not key:
+        raise HoldingsError('Provide the company name to look up.')
+    try:
+        response = subprocess.run(
+            ['maple-web', 'fetch', SEC_LISTINGS_URL], capture_output=True, check=True, timeout=25,
+        )
+        catalog = json.loads(response.stdout)
+        fields = ('cik', 'name', 'ticker', 'exchange')
+        if set(catalog['fields']) != set(fields) or len(catalog['fields']) != len(fields):
+            raise ValueError('Unexpected SEC listing fields')
+        rows = [dict(zip(catalog['fields'], row, strict=True)) for row in catalog['data']]
+        issuers = {row['cik'] for row in rows if company_key(row['name']) == key}
+        pairs = {(row['ticker'], row['exchange']) for row in rows if row['cik'] in issuers}
+        candidates = [{'symbol': ticker, 'exchange': exchange}
+                      for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
+    except (AttributeError, KeyError, OSError, subprocess.SubprocessError, TypeError, ValueError):
+        raise HoldingsError('The public listing lookup was unavailable. Ask the user which listing they own.') from None
+    return {'source': SEC_LISTINGS_URL, 'listings': candidates}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='operation',required=True)
     commands.add_parser('read')
+    lookup = commands.add_parser('lookup-company', help='Look up a company’s listings without saving a holding')
+    lookup.add_argument('name')
     save=commands.add_parser('save')
     save.add_argument('--expected',required=True)
     save.add_argument('--request-id',required=True)
@@ -251,7 +285,9 @@ def main():
     update.add_argument('--request-id',required=True)
     args=parser.parse_args()
     try:
-        if args.operation=='read':
+        if args.operation == 'lookup-company':
+            outcome = lookup_company(args.name)
+        elif args.operation=='read':
             revision,document=read_holdings(PRIVATE_REPOSITORY)
             outcome={'revision':revision,'document':document}
         else:
