@@ -10,9 +10,9 @@ command, including when a company name could mean several listings. It checks
 names before writing. If it returns `needs_clarification`, say only the
 returned question and wait. The question asks what the user already owns.
 Run `record` once, with one JSON array containing every new holding in the
-request. Give each holding exactly one identifier. Use `company` for the company
-name the user gave, or `symbol` for the ticker they supplied or confirmed.
-Supply the stated exchange and currency
+request. Use `symbol` when the user supplied or confirmed a ticker. For a
+company name alone, use `company`. You can include the name alongside a supplied
+ticker. Supply the stated exchange and currency
 when known. Include `units` or `weight_percent` as decimal strings when given.
 Include `as_of` if the user supplied a date. Use only facts the user gave or
 confirmed when selecting a listing.

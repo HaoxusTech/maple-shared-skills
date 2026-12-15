@@ -294,12 +294,12 @@ def record_holdings(repository, positions, *, request_id):
     catalog = None
     for position in positions:
         if (not isinstance(position, dict) or set(position)-allowed
-                or len({'company', 'symbol'} & set(position)) != 1
+                or not {'company', 'symbol'} & set(position)
                 or not all(isinstance(value, str) and value.strip() for value in position.values())):
             raise HoldingsError('Provide either a company name or the stated ticker for each holding.')
         holding = dict(position)
         company = holding.pop('company', None)
-        if company is not None:
+        if company is not None and 'symbol' not in holding:
             if catalog is None:
                 catalog = sec_listings()
             candidates = company_listings(company, catalog)
