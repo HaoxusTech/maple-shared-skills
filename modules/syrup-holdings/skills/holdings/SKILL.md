@@ -11,6 +11,17 @@ If it returns `needs_clarification`, compose a short question in the user's
 language using the returned field and any verified candidates. If lookup is
 unavailable, ask which listing the user owns and leave choices unverified.
 
+When the user asks to confirm the listing before saving, look up the company
+and show the verified choices in your question. This command only reads the
+listing index and does not change the portfolio:
+
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company COMPANY
+```
+
+Replace `COMPANY` with the company name as one argument. Wait for the user to
+choose before calling `record` for that holding.
+
 Interpret the user's latest answer in context, including corrections,
 negation, and answers in other languages. Send the symbol the user selected
 as a structured field. Use earlier relevant details such as quantity.
