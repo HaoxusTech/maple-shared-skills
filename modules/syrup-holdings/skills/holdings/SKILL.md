@@ -20,9 +20,17 @@ python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company COMP
 ```
 
 A listing lookup may miss a common name that differs from the registered issuer
-name. If it finds no candidate, use an official issuer or exchange listing to
-verify the intended ticker and exchange when available. If one listing fits,
-save it using those verified details and the original quantity.
+name. If you know a likely ticker, verify its issuer and exchange using the
+read-only `lookup-symbol` command:
+
+```sh
+python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-symbol SYMBOL
+```
+
+A ticker match alone does not establish the issuer. Use the returned issuer
+name and exchange to confirm that it is the company the user meant. If one
+listing fits, save using the verified symbol, exchange and original quantity.
+If needed, use an official issuer or exchange listing for additional evidence.
 
 If a save still needs clarification, ask a short question using the field and
 the verified options. Give share-class names or descriptions only if a source

@@ -275,6 +275,16 @@ def company_listings(name, catalog):
             for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
 
 
+def symbol_listings(symbol, catalog):
+    """Return authoritative issuer and listing details for a supplied ticker."""
+    key = symbol.strip().casefold()
+    return sorted(
+        ({"symbol": row["ticker"], "exchange": row["exchange"], "issuer": row["name"]}
+         for row in catalog if row["ticker"].casefold() == key),
+        key=lambda entry: (entry["exchange"] or "", entry["issuer"]),
+    )
+
+
 def listing_options(company, candidates):
     return {'field': 'listing', 'company': company, 'candidates': candidates}
 
@@ -341,6 +351,8 @@ def main():
     commands.add_parser('read')
     lookup = commands.add_parser('lookup-company', help='Look up a company’s listings without saving a holding')
     lookup.add_argument('name')
+    ticker = commands.add_parser('lookup-symbol', help='Verify the issuer and exchange for a ticker')
+    ticker.add_argument('symbol')
     record = commands.add_parser('record', help='Record all holdings from one request')
     record.add_argument('--request-id', required=True)
     record.add_argument('positions_json', nargs='?', default='-', help='One JSON array, or - to read standard input')
@@ -357,6 +369,8 @@ def main():
     try:
         if args.operation == 'lookup-company':
             outcome = {'source': SEC_LISTINGS_URL, 'listings': company_listings(args.name, sec_listings())}
+        elif args.operation == 'lookup-symbol':
+            outcome = {'source': SEC_LISTINGS_URL, 'listings': symbol_listings(args.symbol, sec_listings())}
         elif args.operation == 'record':
             positions = (sys.stdin.buffer.read(MAX_DOCUMENT+1)
                          if args.positions_json == '-' else args.positions_json.encode('utf-8'))
