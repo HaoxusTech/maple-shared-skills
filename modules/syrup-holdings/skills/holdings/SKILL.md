@@ -19,9 +19,11 @@ check a company's listings before making any change, use the read-only
 python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company COMPANY
 ```
 
-If a save needs clarification, ask a short question using the field and any
-verified candidates returned by the tool. If a lookup failed, leave the options
-unverified. Interpret the latest reply in context and use it with the earlier
+If a save needs clarification, ask a short question using the field and the
+options supported by the tool output. When the output gives only symbols and
+exchanges, use those details. Give share-class names or descriptions only if a
+source verified them. If a lookup failed, ask what the account statement shows.
+Interpret the latest reply in context and use it with the earlier
 quantity. Once the user supplies the missing details, try saving the identified
 holding using those details.
 Keep unresolved entries pending and use separate calls for clear holdings
