@@ -192,7 +192,7 @@ def save_holdings(repository, document, *, expected_revision, request_id):
     tree=git(repository,'mktree',input_bytes=b'100644 blob '+blob+b'\t'+FILENAME.encode()+b'\n').stdout.strip()
     parent=['-p',revision] if revision else []
     commit=git(repository,'commit-tree',tree.decode('ascii'),*parent,
-               '-m','Update private holdings','-m','Maple request '+request_id).stdout.decode('ascii').strip()
+               '-m','Update private holdings','-m','Maple-Request: '+request_id).stdout.decode('ascii').strip()
     if not SHA.fullmatch(commit) or read_revision(repository,commit)!=updated:
         raise HoldingsError('The staged holdings could not be read back.')
     try:
