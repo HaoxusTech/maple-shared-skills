@@ -19,10 +19,15 @@ check a company's listings before making any change, use the read-only
 python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company COMPANY
 ```
 
-If a save needs clarification, ask a short question using the field and the
-options supported by the tool output. When the output gives only symbols and
-exchanges, use those details. Give share-class names or descriptions only if a
-source verified them. If a lookup failed, ask what the account statement shows.
+A listing lookup may miss a common name that differs from the registered issuer
+name. If it finds no candidate, use an official issuer or exchange listing to
+verify the intended ticker and exchange when available. If one listing fits,
+save it using those verified details and the original quantity.
+
+If a save still needs clarification, ask a short question using the field and
+the verified options. Give share-class names or descriptions only if a source
+verified them. Ask what the account statement shows when available sources leave
+the listing uncertain.
 Interpret the latest reply in context and use it with the earlier
 quantity. Once the user supplies the missing details, try saving the identified
 holding using those details.
