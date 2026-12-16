@@ -260,11 +260,16 @@ def sec_listings():
 
 
 def company_listings(name, catalog):
-    """Find exact company-name matches locally in the public listing index."""
+    """Resolve an issuer name or initials verified by its listed ticker."""
     key = company_key(name)
     if not key:
         raise HoldingsError('Provide the company name to look up.')
     issuers = {row['cik'] for row in catalog if company_key(row['name']) == key}
+    if not issuers and len(key) == 1:
+        initials = key[0]
+        # A ticker alone can belong to an unrelated issuer. Require its verified name to agree.
+        issuers = {row['cik'] for row in catalog if row['ticker'].casefold() == initials
+                   and ''.join(word[0] for word in company_key(row['name'])) == initials}
     pairs = {(row['ticker'], row['exchange']) for row in catalog if row['cik'] in issuers}
     return [{'symbol': ticker, 'exchange': exchange}
             for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
