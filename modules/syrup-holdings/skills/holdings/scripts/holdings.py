@@ -306,8 +306,17 @@ def record_holdings(repository, positions, *, request_id):
                 continue
             holding.update(matching[0])
         if 'exchange' not in holding:
-            questions.append({'field': 'exchange', 'symbol': holding['symbol']})
-            continue
+            if catalog is None:
+                catalog = sec_listings()
+            symbol = holding['symbol'].upper()
+            exchanges = sorted({row['exchange'] for row in catalog
+                                if row['ticker'] == symbol and row['exchange']})
+            if len(exchanges) != 1:
+                questions.append({'field': 'exchange', 'symbol': symbol,
+                                  'candidates': [{'symbol': symbol, 'exchange': exchange}
+                                                 for exchange in exchanges]})
+                continue
+            holding['exchange'] = exchanges[0]
         if 'currency' not in holding:
             exchange = market_id(holding['exchange'])
             if exchange not in EXCHANGE_NAMES.values():

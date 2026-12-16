@@ -25,8 +25,11 @@ choose before calling `record` for that holding.
 Interpret the user's latest answer in context, including corrections,
 negation, and answers in other languages. Send the symbol the user selected
 as a structured field. Use earlier relevant details such as quantity.
-If the user also supplies the exchange, use it. When passing a company and
-symbol together, the tool checks the selection against that company's listings.
+If the user also supplies the exchange, use it. Omit it when the user gives an
+exact ticker without an exchange. The tool resolves a single exchange from the
+public listing index. Ask about the exchange only when the lookup cannot
+resolve it. When passing a company and symbol together, the tool checks the
+selection against that company's listings.
 Keep unresolved entries pending and use separate calls for clear holdings
 when it helps the user.
 
