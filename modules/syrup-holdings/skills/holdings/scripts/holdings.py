@@ -270,36 +270,15 @@ def company_listings(name, catalog):
             for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
 
 
-def listing_question(company, candidates):
-    question = f'Which ticker does your account show for {company}?'
-    if 1 < len(candidates) <= 5:
-        choices = [f"{item['symbol']} ({item['exchange']})" if item['exchange'] else item['symbol']
-                   for item in candidates]
-        question += ' I found ' + ', '.join(choices) + '.'
-    return question
-
-
-def explicitly_stated_symbol(symbol, quote):
-    symbol = symbol.strip().upper()
-    ticker = re.compile(
-        rf'(?<![\w.-])(?P<marker>\$|ticker\s+(?:symbol\s+|is\s+)?)?'
-        rf'(?P<symbol>{re.escape(symbol)})(?![\w-]|\.[\w])',
-        re.IGNORECASE,
-    )
-    for match in ticker.finditer(quote):
-        if match['marker'] is None and match['symbol'] != symbol:
-            continue
-        following_word = re.search(r'[a-z0-9]+', quote[match.end():].lower())
-        if following_word is None or following_word[0] not in COMPANY_SUFFIXES:
-            return True
-    return False
+def listing_options(company, candidates):
+    return {'field': 'listing', 'company': company, 'candidates': candidates}
 
 
 def record_holdings(repository, positions, *, request_id):
     """Resolve the user's investment descriptions before making any Git update."""
     if not isinstance(positions, list) or not positions:
         raise HoldingsError('Provide the holdings from the request as a nonempty JSON array.')
-    allowed = {'company', 'symbol', 'stated_in', 'exchange', 'currency', 'units', 'weight_percent', 'as_of'}
+    allowed = {'company', 'symbol', 'exchange', 'currency', 'units', 'weight_percent', 'as_of'}
     holdings = []
     questions = []
     catalog = None
@@ -310,7 +289,6 @@ def record_holdings(repository, positions, *, request_id):
             raise HoldingsError('Provide either a company name or the stated ticker for each holding.')
         holding = dict(position)
         company = holding.pop('company', None)
-        stated_in = holding.pop('stated_in', '')
         if company is not None:
             if catalog is None:
                 catalog = sec_listings()
@@ -320,32 +298,25 @@ def record_holdings(repository, positions, *, request_id):
                 expected_market = market_id(holding['exchange'])
                 matching = [item for item in matching if market_id(item['exchange']) == expected_market]
             proposed_symbol = holding.get('symbol')
-            confirmed_symbol = proposed_symbol is not None and explicitly_stated_symbol(proposed_symbol, stated_in)
-            if confirmed_symbol:
-                matching = [item for item in matching if item['symbol'] == proposed_symbol.strip().upper()]
-            if len(matching) != 1 or (not confirmed_symbol and 'exchange' not in holding and len(candidates) != 1):
-                questions.append(listing_question(company, candidates))
-                continue
-            if proposed_symbol and proposed_symbol.strip().upper() != matching[0]['symbol']:
-                questions.append(listing_question(company, candidates))
+            if proposed_symbol is not None:
+                matching = [item for item in matching if item['symbol'] == proposed_symbol.upper()]
+            if len(matching) != 1 or (proposed_symbol is None and 'exchange' not in holding
+                                      and len(candidates) != 1):
+                questions.append(listing_options(company, candidates))
                 continue
             holding.update(matching[0])
-        else:
-            if not explicitly_stated_symbol(holding['symbol'], stated_in):
-                questions.append('Which ticker does your account show for the holding you want to save?')
-                continue
         if 'exchange' not in holding:
-            questions.append(f"Which exchange does your account show for {holding['symbol']}?")
+            questions.append({'field': 'exchange', 'symbol': holding['symbol']})
             continue
         if 'currency' not in holding:
             exchange = market_id(holding['exchange'])
             if exchange not in EXCHANGE_NAMES.values():
-                questions.append(f"Which currency does your account show for {holding['symbol']}?")
+                questions.append({'field': 'currency', 'symbol': holding['symbol']})
                 continue
             holding['currency'] = 'USD'
         holdings.append(holding)
     if questions:
-        return {'needs_clarification': list(dict.fromkeys(questions))}
+        return {'needs_clarification': questions}
     revision, document, changed = add_holdings(repository, holdings, request_id=request_id)
     return {'revision': revision, 'document': document, 'changed': changed}
 

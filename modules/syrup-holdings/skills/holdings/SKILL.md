@@ -6,20 +6,22 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 ## Save holdings
 
 Use `record` to save identified holdings. For an entry given only as a company
-name, send `company` and let the tool check the public SEC listing index. If it
-returns `needs_clarification`, ask the tool's question. If lookup is unavailable,
-ask which listing the user owns without suggesting unverified choices.
+name, send `company` and let the tool check the public SEC listing index.
+If it returns `needs_clarification`, compose a short question in the user's
+language using the returned field and any verified candidates. If lookup is
+unavailable, ask which listing the user owns and leave choices unverified.
 
-When the user answers, use the ticker from their **latest answer**. Use the
-earlier messages for the quantity and other details. If the user gives the
-ticker and exchange, send `symbol`, `exchange` and the stated ticker in
-`stated_in`. For “Use EXAMPLE on Nasdaq for Example Company”, the ticker
-evidence can be just `EXAMPLE`. Use the ticker entry below without a
-`company` field. There is no need to look up the company again.
+Interpret the user's latest answer in context, including corrections,
+negation, and answers in other languages. Send the symbol the user selected
+as a structured field. Use earlier relevant details such as quantity.
+If the user also supplies the exchange, use it. When passing a company and
+symbol together, the tool checks the selection against that company's listings.
+Keep unresolved entries pending and use separate calls for clear holdings
+when it helps the user.
 
 ```sh
 python3 /approved-skills/skills/holdings/scripts/holdings.py record --request-id u-0001 \
-  '[{"symbol":"EXAMPLE","stated_in":"EXAMPLE","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
+  '[{"symbol":"EXAMPLE","exchange":"Nasdaq","currency":"USD","units":"4.25"}]'
 ```
 
 Use the current request ID and the user's exchange, currency and date when
