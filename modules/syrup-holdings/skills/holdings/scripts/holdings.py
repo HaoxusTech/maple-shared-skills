@@ -275,18 +275,21 @@ def company_listings(name, catalog):
             for ticker, exchange in sorted(pairs, key=lambda pair: (pair[0], pair[1] or ''))]
 
 
-def symbol_listings(symbol, catalog):
-    """Return authoritative issuer and listing details for a supplied ticker."""
-    key = symbol.strip().casefold()
-    return sorted(
-        ({"symbol": row["ticker"], "exchange": row["exchange"], "issuer": row["name"]}
-         for row in catalog if row["ticker"].casefold() == key),
-        key=lambda entry: (entry["exchange"] or "", entry["issuer"]),
+def listing_options(company, candidates, catalog):
+    options = {'field': 'listing', 'company': company, 'candidates': candidates}
+    if candidates:
+        return options
+    query = company.strip().casefold()
+    matches = sorted(
+        {(row['name'], row['ticker'], row['exchange']) for row in catalog
+         if row['exchange'] and query in row['name'].casefold()}
     )
-
-
-def listing_options(company, candidates):
-    return {'field': 'listing', 'company': company, 'candidates': candidates}
+    options['possible_matches'] = [
+        {'issuer': issuer, 'symbol': ticker, 'exchange': exchange}
+        for issuer, ticker, exchange in matches[:8]
+    ]
+    options['more_matches'] = len(matches) > 8
+    return options
 
 
 def record_holdings(repository, positions, *, request_id):
@@ -317,7 +320,7 @@ def record_holdings(repository, positions, *, request_id):
                 matching = [item for item in matching if item['symbol'] == proposed_symbol.upper()]
             if len(matching) != 1 or (proposed_symbol is None and 'exchange' not in holding
                                       and len(candidates) != 1):
-                questions.append(listing_options(company, candidates))
+                questions.append(listing_options(company, candidates, catalog))
                 continue
             holding.update(matching[0])
         if 'exchange' not in holding:
@@ -351,8 +354,6 @@ def main():
     commands.add_parser('read')
     lookup = commands.add_parser('lookup-company', help='Look up a company’s listings without saving a holding')
     lookup.add_argument('name')
-    ticker = commands.add_parser('lookup-symbol', help='Verify the issuer and exchange for a ticker')
-    ticker.add_argument('symbol')
     record = commands.add_parser('record', help='Record all holdings from one request')
     record.add_argument('--request-id', required=True)
     record.add_argument('positions_json', nargs='?', default='-', help='One JSON array, or - to read standard input')
@@ -368,9 +369,12 @@ def main():
     args=parser.parse_args()
     try:
         if args.operation == 'lookup-company':
-            outcome = {'source': SEC_LISTINGS_URL, 'listings': company_listings(args.name, sec_listings())}
-        elif args.operation == 'lookup-symbol':
-            outcome = {'source': SEC_LISTINGS_URL, 'listings': symbol_listings(args.symbol, sec_listings())}
+            catalog = sec_listings()
+            listings = company_listings(args.name, catalog)
+            outcome = {'source': SEC_LISTINGS_URL, 'listings': listings}
+            if not listings:
+                options = listing_options(args.name, listings, catalog)
+                outcome.update(possible_matches=options['possible_matches'], more_matches=options['more_matches'])
         elif args.operation == 'record':
             positions = (sys.stdin.buffer.read(MAX_DOCUMENT+1)
                          if args.positions_json == '-' else args.positions_json.encode('utf-8'))

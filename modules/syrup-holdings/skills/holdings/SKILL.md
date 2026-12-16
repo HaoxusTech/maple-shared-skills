@@ -19,23 +19,18 @@ check a company's listings before making any change, use the read-only
 python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company COMPANY
 ```
 
-A listing lookup may miss a common name that differs from the registered issuer
-name. If you know a likely ticker, verify its issuer and exchange using the
-read-only `lookup-symbol` command:
+When the exact issuer lookup returns no candidates, inspect its
+`possible_matches`. These are verified listing records to consider. Use the
+issuer names, tickers and exchanges to decide whether one listing clearly fits
+the user's request. If it does and `more_matches` is false, call `record` again
+with that symbol and exchange and the original quantity. Keep it unresolved if
+the registered issuer could belong to a different company or the listing is
+ambiguous.
 
-```sh
-python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-symbol SYMBOL
-```
-
-A ticker match alone does not establish the issuer. Use the returned issuer
-name and exchange to confirm that it is the company the user meant. If one
-listing fits, save using the verified symbol, exchange and original quantity.
-If needed, use an official issuer or exchange listing for additional evidence.
-
-If a save still needs clarification, ask a short question using the field and
-the verified options. Give share-class names or descriptions only if a source
-verified them. Ask what the account statement shows when available sources leave
-the listing uncertain.
+If a save needs clarification, ask a short question using the field and the
+options supported by the tool output. When the output gives only symbols and
+exchanges, use those details. Give share-class names or descriptions only if a
+source verified them. If a lookup failed, ask what the account statement shows.
 Interpret the latest reply in context and use it with the earlier
 quantity. Once the user supplies the missing details, try saving the identified
 holding using those details.
