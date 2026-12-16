@@ -5,31 +5,25 @@ description: Use for Maple-Syrup setup and requests to track, list, save, or cor
 
 ## Save holdings
 
-Use `record` to save identified holdings. For an entry given only as a company
-name, send `company` and let the tool check the public SEC listing index.
-If it returns `needs_clarification`, compose a short question in the user's
-language using the returned field and any verified candidates. If lookup is
-unavailable, ask which listing the user owns and leave choices unverified.
+To save, call `record` with the details the user provided or confirmed.
+When the user gives a ticker, pass it as `symbol`. If they also provide the
+exchange, pass both directly. The ticker and exchange identify the holding.
+Leave out `company` unless you need to check that the ticker belongs to a
+separately named company. If the exchange is missing, let `record` resolve it.
 
-When the user asks to confirm the listing before saving, look up the company
-and show the verified choices in your question. This command only reads the
-listing index and does not change the portfolio:
+If the user names only a company, pass `company` to `record`. For a request to
+check a company's listings before making any change, use the read-only
+`lookup-company` command:
 
 ```sh
 python3 /approved-skills/skills/holdings/scripts/holdings.py lookup-company COMPANY
 ```
 
-Replace `COMPANY` with the company name as one argument. Wait for the user to
-choose before calling `record` for that holding.
-
-Interpret the user's latest answer in context, including corrections,
-negation, and answers in other languages. Send the symbol the user selected
-as a structured field. Use earlier relevant details such as quantity.
-If the user also supplies the exchange, use it. Omit it when the user gives an
-exact ticker without an exchange. The tool resolves a single exchange from the
-public listing index. Ask about the exchange only when the lookup cannot
-resolve it. When passing a company and symbol together, the tool checks the
-selection against that company's listings.
+If a save needs clarification, ask a short question using the field and any
+verified candidates returned by the tool. If a lookup failed, leave the options
+unverified. Interpret the latest reply in context and use it with the earlier
+quantity. Once the user supplies the missing details, try saving the identified
+holding using those details.
 Keep unresolved entries pending and use separate calls for clear holdings
 when it helps the user.
 
