@@ -162,11 +162,9 @@ def read_revision(repository,revision):
     return canonicalize(decode(raw))
 
 
-def save_holdings(repository, document, *, expected_revision, request_id):
+def save_holdings(repository, document, *, expected_revision):
     if expected_revision is not None and not SHA.fullmatch(expected_revision):
         raise HoldingsError('Read the current private revision before saving.')
-    if not re.fullmatch(r'u-[0-9]{4,32}',request_id):
-        raise HoldingsError('A Maple request identifier is required.')
     updated=canonicalize(document)
     revision,current=read_holdings(repository)
     if updated==current:
@@ -181,7 +179,7 @@ def save_holdings(repository, document, *, expected_revision, request_id):
     tree=git(repository,'mktree',input_bytes=b'100644 blob '+blob+b'\t'+FILENAME.encode()+b'\n').stdout.strip()
     parent=['-p',revision] if revision else []
     commit=git(repository,'commit-tree',tree.decode('ascii'),*parent,
-               '-m','Update private holdings','-m','Maple request '+request_id).stdout.decode('ascii').strip()
+               '-m','Update private holdings').stdout.decode('ascii').strip()
     if not SHA.fullmatch(commit) or read_revision(repository,commit)!=updated:
         raise HoldingsError('The staged holdings could not be read back.')
     try:
@@ -202,7 +200,6 @@ def main():
     commands.add_parser('read',help='Read the private holdings document and its Git revision')
     save=commands.add_parser('save',help='Commit a holdings document supplied on standard input')
     save.add_argument('--expected',required=True,help='Current Git revision or none')
-    save.add_argument('--request-id',required=True)
     args=parser.parse_args()
     try:
         if args.operation=='read':
@@ -212,7 +209,7 @@ def main():
             expected=None if args.expected=='none' else args.expected
             document=decode(sys.stdin.buffer.read(MAX_DOCUMENT+1))
             revision,document,changed=save_holdings(PRIVATE_REPOSITORY,document,
-                expected_revision=expected,request_id=args.request_id)
+                expected_revision=expected)
             outcome={'revision':revision,'document':document,'changed':changed}
     except (HoldingsError,OSError) as error:
         message=str(error) if isinstance(error,HoldingsError) else 'The private holdings operation was unavailable.'
